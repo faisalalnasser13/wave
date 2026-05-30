@@ -7,3 +7,12 @@ export function generateRoomCode() {
   }
   return code
 }
+
+export function isValidRoomCode(code) {
+  if (!code || code.length !== 4) return false
+  return [...code.toUpperCase()].every((ch) => CODE_CHARS.includes(ch))
+}
+
+export function normalizeRoomCode(code) {
+  return code.trim().toUpperCase()
+}

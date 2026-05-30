@@ -3,11 +3,13 @@ import { useNavigate } from 'react-router-dom'
 import { Button, PageShell, TextInput } from '../components/ui'
 import { useAuth } from '../hooks/useAuth'
 import { createGame, joinGame } from '../lib/game'
+import { isValidRoomCode, normalizeRoomCode } from '../lib/roomCode'
+import { getSavedPlayerName, rememberPlayerName } from '../lib/playerName'
 
 export default function Home() {
   const { user } = useAuth()
   const navigate = useNavigate()
-  const [name, setName] = useState('')
+  const [name, setName] = useState(() => getSavedPlayerName())
   const [roomCode, setRoomCode] = useState('')
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState(null)
@@ -16,6 +18,7 @@ export default function Home() {
     setError(null)
     setLoading(true)
     try {
+      rememberPlayerName(name)
       const code = await createGame(user.uid, name)
       navigate(`/lobby/${code}`)
     } catch (err) {
@@ -30,7 +33,12 @@ export default function Home() {
     setError(null)
     setLoading(true)
     try {
-      const code = await joinGame(roomCode, user.uid, name)
+      rememberPlayerName(name)
+      const normalized = normalizeRoomCode(roomCode)
+      if (!isValidRoomCode(normalized)) {
+        throw new Error('رمز الغرفة غير صالح (4 أحرف أو أرقام)')
+      }
+      const code = await joinGame(normalized, user.uid, name)
       navigate(`/lobby/${code}`)
     } catch (err) {
       setError(err.message)
@@ -69,18 +77,20 @@ export default function Home() {
           <span className="text-sm font-medium text-neutral-700">رمز الغرفة</span>
           <TextInput
             value={roomCode}
-            onChange={(e) => setRoomCode(e.target.value.toUpperCase())}
+            onChange={(e) => setRoomCode(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, ''))}
             placeholder="ABCD"
             maxLength={4}
             className="tracking-widest uppercase"
             dir="ltr"
+            inputMode="text"
+            autoCapitalize="characters"
           />
         </label>
 
         <Button
           type="submit"
           variant="secondary"
-          disabled={loading || !name.trim() || roomCode.trim().length !== 4}
+          disabled={loading || !name.trim() || !isValidRoomCode(normalizeRoomCode(roomCode))}
         >
           انضمام
         </Button>

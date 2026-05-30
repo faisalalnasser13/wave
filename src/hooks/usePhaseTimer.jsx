@@ -49,7 +49,7 @@ export function useHostCluePhase(code, room, isHost) {
       if (round.clueFinished) {
         advancingRef.current = true
         try {
-          await beginGuessing(code)
+          await beginGuessing(code, current.timers)
         } catch {
           advancingRef.current = false
         }
@@ -60,7 +60,7 @@ export function useHostCluePhase(code, room, isHost) {
         advancingRef.current = true
         try {
           if (round.clue?.trim()) {
-            await beginGuessing(code)
+            await beginGuessing(code, current.timers)
           } else {
             await skipClueToNextTeam(code, current)
           }

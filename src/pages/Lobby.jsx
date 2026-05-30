@@ -1,20 +1,40 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
+import TimerSettings from '../components/TimerSettings'
 import { Button, PageShell } from '../components/ui'
 import { useAuth } from '../hooks/useAuth'
-import { setPlayerTeam, startGame, subscribeToRoom, teamDisplay } from '../lib/game'
+import {
+  getRoomTimers,
+  joinGame,
+  setPlayerTeam,
+  setRoomTimers,
+  startGame,
+  subscribeToRoom,
+  teamDisplay,
+} from '../lib/game'
+import { isValidRoomCode, normalizeRoomCode } from '../lib/roomCode'
+
+import { getSavedPlayerName } from '../lib/playerName'
 
 function teamLabel(team) {
   return team ? teamDisplay(team) : 'بدون فريق'
 }
 
 export default function Lobby() {
-  const { code } = useParams()
+  const { code: rawCode } = useParams()
+  const code = normalizeRoomCode(rawCode ?? '')
   const { user } = useAuth()
   const navigate = useNavigate()
   const [room, setRoom] = useState(null)
   const [error, setError] = useState(null)
   const [busy, setBusy] = useState(false)
+  const [rejoining, setRejoining] = useState(false)
+
+  useEffect(() => {
+    if (!isValidRoomCode(code)) {
+      navigate('/', { replace: true })
+    }
+  }, [code, navigate])
 
   useEffect(() => {
     const unsubscribe = subscribeToRoom(
@@ -36,12 +56,25 @@ export default function Lobby() {
   const teamBCount = players.filter((p) => p.team === 'b').length
   const canStart = teamACount >= 1 && teamBCount >= 1
   const inLobby = room?.status === 'lobby'
+  const timers = getRoomTimers(room)
 
   useEffect(() => {
     if (room?.status === 'playing') {
       navigate(`/game/${code}`, { replace: true })
     }
   }, [room?.status, code, navigate])
+
+  useEffect(() => {
+    if (!room || me || rejoining || room.status !== 'lobby') return
+
+    const savedName = getSavedPlayerName()
+    if (!savedName) return
+
+    setRejoining(true)
+    joinGame(code, user.uid, savedName)
+      .catch((err) => setError(err.message))
+      .finally(() => setRejoining(false))
+  }, [room, me, rejoining, code, user.uid])
 
   async function pickTeam(team) {
     setBusy(true)
@@ -55,12 +88,25 @@ export default function Lobby() {
     }
   }
 
+  async function handleSaveTimers(nextTimers) {
+    if (!isHost) return
+    setBusy(true)
+    setError(null)
+    try {
+      await setRoomTimers(code, nextTimers)
+    } catch (err) {
+      setError(err.message)
+    } finally {
+      setBusy(false)
+    }
+  }
+
   async function handleStart() {
     if (!isHost || !canStart) return
     setBusy(true)
     setError(null)
     try {
-      await startGame(code, players)
+      await startGame(code, players, timers)
       navigate(`/game/${code}`)
     } catch (err) {
       setError(err.message)
@@ -69,7 +115,7 @@ export default function Lobby() {
     }
   }
 
-  if (!room) {
+  if (!room || rejoining) {
     return (
       <PageShell title="الردهة" subtitle={`رمز الغرفة: ${code}`}>
         <p className="text-center text-neutral-500">جاري التحميل...</p>
@@ -80,7 +126,9 @@ export default function Lobby() {
   if (!me) {
     return (
       <PageShell title="الردهة" subtitle={`رمز الغرفة: ${code}`}>
-        <p className="text-center text-red-600">أنت لست في هذه الغرفة</p>
+        <p className="text-center text-neutral-600">
+          لم تنضم بعد. ارجع للصفحة الرئيسية وأدخل اسمك ورمز الغرفة.
+        </p>
         <Button variant="secondary" onClick={() => navigate('/')}>
           العودة للرئيسية
         </Button>
@@ -95,6 +143,13 @@ export default function Lobby() {
           جاري الانتقال للعبة...
         </p>
       )}
+
+      <TimerSettings
+        timers={timers}
+        readOnly={!isHost}
+        onSave={handleSaveTimers}
+        busy={busy}
+      />
 
       <section className="flex flex-col gap-3">
         <h2 className="text-lg font-semibold text-neutral-800">اللاعبون ({players.length})</h2>

@@ -1,7 +1,7 @@
 import { get, onValue, ref, runTransaction, set, update } from 'firebase/database'
 import { db } from '../firebase'
-import { generateRoomCode } from './roomCode'
-import { phaseEndTimestamp, TIMERS } from './timers'
+import { generateRoomCode, isValidRoomCode, normalizeRoomCode } from './roomCode'
+import { DEFAULT_TIMERS, normalizeTimers, phaseEndTimestamp } from './timers'
 import { SPECTRUMS } from '../words'
 
 function playerRef(code, uid) {
@@ -34,7 +34,8 @@ function pickSpectrum(usedSpectrums = {}) {
   return { index, ...SPECTRUMS[index] }
 }
 
-function buildRoundSetup(players, activeTeam, usedSpectrums) {
+function buildRoundSetup(players, activeTeam, usedSpectrums, timers) {
+  const t = normalizeTimers(timers)
   const spectrum = pickSpectrum(usedSpectrums)
   return {
     activeTeam,
@@ -46,7 +47,7 @@ function buildRoundSetup(players, activeTeam, usedSpectrums) {
     targetCenter: Math.floor(Math.random() * 101),
     clue: '',
     clueFinished: null,
-    phaseEndsAt: phaseEndTimestamp(TIMERS.clueSec),
+    phaseEndsAt: phaseEndTimestamp(t.clueSec),
   }
 }
 
@@ -64,6 +65,7 @@ export async function createGame(uid, name) {
       }
       return {
         status: 'lobby',
+        timers: DEFAULT_TIMERS,
         players: {
           [uid]: { name: trimmedName, isHost: true, team: null },
         },
@@ -79,11 +81,11 @@ export async function createGame(uid, name) {
 }
 
 export async function joinGame(code, uid, name) {
-  const trimmedCode = code.trim().toUpperCase()
+  const trimmedCode = normalizeRoomCode(code)
   const trimmedName = name.trim()
 
-  if (!trimmedCode || trimmedCode.length !== 4) {
-    throw new Error('رمز الغرفة يجب أن يكون 4 أحرف')
+  if (!isValidRoomCode(trimmedCode)) {
+    throw new Error('رمز الغرفة غير صالح (4 أحرف أو أرقام)')
   }
   if (!trimmedName) {
     throw new Error('أدخل اسمك')
@@ -99,6 +101,12 @@ export async function joinGame(code, uid, name) {
     throw new Error('اللعبة بدأت بالفعل')
   }
 
+  const existing = room.players?.[uid]
+  if (existing) {
+    await update(playerRef(trimmedCode, uid), { name: trimmedName })
+    return trimmedCode
+  }
+
   await set(playerRef(trimmedCode, uid), {
     name: trimmedName,
     isHost: false,
@@ -112,9 +120,14 @@ export async function setPlayerTeam(code, uid, team) {
   await update(playerRef(code, uid), { team })
 }
 
+/** Host-only: update timer settings before the game starts. */
+export async function setRoomTimers(code, timers) {
+  await update(roomRef(code), { timers: normalizeTimers(timers) })
+}
+
 /** Host-only: start game and set up the first round. */
-export async function startGame(code, players) {
-  const round = buildRoundSetup(players, 'a', {})
+export async function startGame(code, players, timers) {
+  const round = buildRoundSetup(players, 'a', {}, timers)
   await update(roomRef(code), {
     status: 'playing',
     usedSpectrums: { [round.spectrumIndex]: true },
@@ -123,22 +136,22 @@ export async function startGame(code, players) {
 }
 
 /** Host-only: clue phase → guessing. */
-export async function beginGuessing(code) {
+export async function beginGuessing(code, timers) {
+  const t = normalizeTimers(timers)
   await update(roundRef(code), {
     phase: 'guessing',
-    phaseEndsAt: phaseEndTimestamp(TIMERS.guessSec),
+    phaseEndsAt: phaseEndTimestamp(t.guessSec),
     clueFinished: null,
   })
 }
 
-/** Captain signals clue is ready; host client advances to guessing. */
-export async function signalClueDone(code) {
-  await update(roundRef(code), { clueFinished: true })
-}
-
-/** Captain updates the clue text (one short word/phrase). */
-export async function setClueText(code, clue) {
-  await update(roundRef(code), { clue: clue.trim().slice(0, 40) })
+/** Captain submits clue; host client advances when clueFinished is set. */
+export async function submitClue(code, clue) {
+  const trimmed = clue.trim().slice(0, 40)
+  if (!trimmed) {
+    throw new Error('أدخل تلميحاً')
+  }
+  await update(roundRef(code), { clue: trimmed, clueFinished: true })
 }
 
 /** Host-only: clue timer expired with no clue — no points, next team's turn. */
@@ -149,7 +162,7 @@ export async function skipClueToNextTeam(code, room) {
   }))
   const nextTeam = room.round.activeTeam === 'a' ? 'b' : 'a'
   const usedSpectrums = room.usedSpectrums || {}
-  const round = buildRoundSetup(players, nextTeam, usedSpectrums)
+  const round = buildRoundSetup(players, nextTeam, usedSpectrums, room.timers)
 
   await update(roomRef(code), {
     usedSpectrums: { ...usedSpectrums, [round.spectrumIndex]: true },
@@ -171,4 +184,8 @@ export function teamDisplay(team) {
   if (team === 'a') return 'الفريق أ'
   if (team === 'b') return 'الفريق ب'
   return team
+}
+
+export function getRoomTimers(room) {
+  return normalizeTimers(room?.timers)
 }

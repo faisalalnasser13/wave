@@ -1,19 +1,27 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { CaptainClueInput, ClueDisplay, PhaseCountdown } from '../components/CluePhase'
 import SpectrumBar from '../components/SpectrumBar'
 import { Button, PageShell } from '../components/ui'
 import { useAuth } from '../hooks/useAuth'
 import { useCountdown, useHostCluePhase } from '../hooks/usePhaseTimer'
-import { setClueText, signalClueDone, subscribeToRoom, teamDisplay } from '../lib/game'
+import { submitClue, subscribeToRoom, teamDisplay } from '../lib/game'
+import { isValidRoomCode, normalizeRoomCode } from '../lib/roomCode'
 
 export default function Game() {
-  const { code } = useParams()
+  const { code: rawCode } = useParams()
+  const code = normalizeRoomCode(rawCode ?? '')
   const { user } = useAuth()
   const navigate = useNavigate()
   const [room, setRoom] = useState(null)
   const [error, setError] = useState(null)
   const [busy, setBusy] = useState(false)
+
+  useEffect(() => {
+    if (!isValidRoomCode(code)) {
+      navigate('/', { replace: true })
+    }
+  }, [code, navigate])
 
   useEffect(() => {
     const unsubscribe = subscribeToRoom(
@@ -37,34 +45,22 @@ export default function Game() {
 
   const me = players.find((p) => p.id === user.uid)
   const round = room?.round
-  const isHost = me?.isHost === true
   const isCaptain = round?.captainId === user.uid
   const captain = players.find((p) => p.id === round?.captainId)
   const inCluePhase = round?.phase === 'clue'
   const inGuessingPhase = round?.phase === 'guessing'
+  const clueSubmitted = Boolean(round?.clue?.trim())
 
-  useHostCluePhase(code, room, isHost)
+  useHostCluePhase(code, room, me?.isHost === true)
 
   const { expired: clueExpired } = useCountdown(inCluePhase ? round?.phaseEndsAt : null)
 
-  const saveClue = useCallback(
-    async (text) => {
-      try {
-        await setClueText(code, text)
-      } catch (err) {
-        setError(err.message)
-      }
-    },
-    [code],
-  )
-
-  async function handleClueDone(clueText) {
+  async function handleClueSubmit(clueText) {
     if (!isCaptain || !inCluePhase) return
     setBusy(true)
     setError(null)
     try {
-      await setClueText(code, clueText)
-      await signalClueDone(code)
+      await submitClue(code, clueText)
     } catch (err) {
       setError(err.message)
     } finally {
@@ -106,7 +102,7 @@ export default function Game() {
           <span className="font-semibold">{captain?.name ?? '—'}</span>
           {isCaptain && <span className="mr-1 text-sm text-violet-600">(أنت)</span>}
         </p>
-        {inCluePhase && !isCaptain && (
+        {inCluePhase && !isCaptain && !clueSubmitted && (
           <p className="mt-2 text-sm font-medium text-neutral-600">الكابتن يعطي التلميح…</p>
         )}
         {inGuessingPhase && (
@@ -114,7 +110,7 @@ export default function Game() {
         )}
       </section>
 
-      <ClueDisplay clue={round.clue} />
+      <ClueDisplay clue={round.clue} visible={clueSubmitted} />
 
       <section className="flex flex-col gap-4 rounded-xl border border-neutral-200 bg-white p-4">
         <h2 className="text-center text-lg font-semibold text-neutral-800">طيف الإجابة</h2>
@@ -124,23 +120,13 @@ export default function Game() {
           targetCenter={round.targetCenter}
           showTarget={isCaptain}
         />
-        {isCaptain && inCluePhase && (
-          <p className="text-center text-xs text-violet-600">
-            المناطق الملوّنة = نقاط 1–4 (أغمق = أعلى)
-          </p>
-        )}
       </section>
 
-      {isCaptain && inCluePhase && !clueExpired && (
-        <CaptainClueInput
-          initialClue={round.clue}
-          onSave={saveClue}
-          onDone={handleClueDone}
-          busy={busy}
-        />
+      {isCaptain && inCluePhase && !clueSubmitted && !clueExpired && (
+        <CaptainClueInput onSubmit={handleClueSubmit} busy={busy} />
       )}
 
-      {inCluePhase && clueExpired && !round.clue?.trim() && (
+      {inCluePhase && clueExpired && !clueSubmitted && (
         <p className="rounded-xl bg-red-50 px-4 py-3 text-center text-red-700">
           انتهى الوقت — لا نقاط، ينتقل الدور للفريق الآخر
         </p>

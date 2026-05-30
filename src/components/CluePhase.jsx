@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { useCountdown } from '../hooks/usePhaseTimer'
 
 export function PhaseCountdown({ phaseEndsAt, label }) {
@@ -18,21 +18,8 @@ export function PhaseCountdown({ phaseEndsAt, label }) {
   )
 }
 
-export function CaptainClueInput({ initialClue, onSave, onDone, busy }) {
-  const [clue, setClue] = useState(initialClue ?? '')
-
-  useEffect(() => {
-    setClue(initialClue ?? '')
-  }, [initialClue])
-
-  useEffect(() => {
-    const id = setTimeout(() => {
-      if (clue !== (initialClue ?? '')) {
-        onSave(clue)
-      }
-    }, 350)
-    return () => clearTimeout(id)
-  }, [clue, initialClue, onSave])
+export function CaptainClueInput({ onSubmit, busy }) {
+  const [clue, setClue] = useState('')
 
   return (
     <div className="flex flex-col gap-3">
@@ -47,10 +34,13 @@ export function CaptainClueInput({ initialClue, onSave, onDone, busy }) {
           autoComplete="off"
         />
       </label>
+      <p className="text-center text-xs text-neutral-500">
+        لن يرى أحد التلميح حتى تضغط «انتهيت»
+      </p>
       <button
         type="button"
         className="min-h-14 w-full rounded-xl bg-violet-600 px-6 text-lg font-semibold text-white transition hover:bg-violet-700 active:scale-[0.98] disabled:opacity-50"
-        onClick={() => onDone(clue)}
+        onClick={() => onSubmit(clue)}
         disabled={busy || !clue.trim()}
       >
         انتهيت
@@ -59,8 +49,8 @@ export function CaptainClueInput({ initialClue, onSave, onDone, busy }) {
   )
 }
 
-export function ClueDisplay({ clue }) {
-  if (!clue?.trim()) return null
+export function ClueDisplay({ clue, visible }) {
+  if (!visible || !clue?.trim()) return null
 
   return (
     <div className="rounded-xl bg-amber-50 px-4 py-4 text-center">
