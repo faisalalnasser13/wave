@@ -1,6 +1,7 @@
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom'
 import { AuthProvider, useAuth } from './hooks/useAuth'
 import Home from './pages/Home'
+import Game from './pages/Game'
 import Lobby from './pages/Lobby'
 
 function AppRoutes() {
@@ -26,6 +27,7 @@ function AppRoutes() {
     <Routes>
       <Route path="/" element={<Home />} />
       <Route path="/lobby/:code" element={<Lobby />} />
+      <Route path="/game/:code" element={<Game />} />
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>
   )

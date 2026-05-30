@@ -1,0 +1,17 @@
+export const SPECTRUMS = [
+  { left: 'بارد', right: 'حار' },
+  { left: 'رخيص', right: 'غالي' },
+  { left: 'حلو', right: 'حامض' },
+  { left: 'هادئ', right: 'صاخب' },
+  { left: 'بسيط', right: 'معقّد' },
+  { left: 'قديم', right: 'حديث' },
+  { left: 'ضعيف', right: 'قوي' },
+  { left: 'مضحك', right: 'حزين' },
+  { left: 'طبيعي', right: 'غريب' },
+  { left: 'آمن', right: 'خطير' },
+  { left: 'جاف', right: 'رطب' },
+  { left: 'صغير', right: 'كبير' },
+  { left: 'بطيء', right: 'سريع' },
+  { left: 'فوضوي', right: 'منظّم' },
+  { left: 'خفيف', right: 'ثقيل' },
+]

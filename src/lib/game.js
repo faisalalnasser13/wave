@@ -1,6 +1,7 @@
 import { get, onValue, ref, runTransaction, set, update } from 'firebase/database'
 import { db } from '../firebase'
 import { generateRoomCode } from './roomCode'
+import { SPECTRUMS } from '../words'
 
 function playerRef(code, uid) {
   return ref(db, `game/${code}/players/${uid}`)
@@ -8,6 +9,41 @@ function playerRef(code, uid) {
 
 function roomRef(code) {
   return ref(db, `game/${code}`)
+}
+
+function roundRef(code) {
+  return ref(db, `game/${code}/round`)
+}
+
+function pickCaptain(players, team) {
+  const teamPlayers = players.filter((p) => p.team === team)
+  if (teamPlayers.length === 0) {
+    throw new Error('لا يوجد لاعبون في الفريق')
+  }
+  return teamPlayers[Math.floor(Math.random() * teamPlayers.length)].id
+}
+
+function pickSpectrum(usedSpectrums = {}) {
+  const used = new Set(Object.keys(usedSpectrums).map(Number))
+  const available = SPECTRUMS.map((_, index) => index).filter((i) => !used.has(i))
+  if (available.length === 0) {
+    throw new Error('نفدت البطاقات')
+  }
+  const index = available[Math.floor(Math.random() * available.length)]
+  return { index, ...SPECTRUMS[index] }
+}
+
+function buildRoundSetup(players, activeTeam, usedSpectrums) {
+  const spectrum = pickSpectrum(usedSpectrums)
+  return {
+    activeTeam,
+    captainId: pickCaptain(players, activeTeam),
+    phase: 'clue',
+    left: spectrum.left,
+    right: spectrum.right,
+    spectrumIndex: spectrum.index,
+    targetCenter: Math.floor(Math.random() * 101),
+  }
 }
 
 export async function createGame(uid, name) {
@@ -72,12 +108,33 @@ export async function setPlayerTeam(code, uid, team) {
   await update(playerRef(code, uid), { team })
 }
 
-export async function startGame(code) {
-  await update(roomRef(code), { status: 'playing' })
+/** Host-only: start game and set up the first round. */
+export async function startGame(code, players) {
+  const round = buildRoundSetup(players, 'a', {})
+  await update(roomRef(code), {
+    status: 'playing',
+    usedSpectrums: { [round.spectrumIndex]: true },
+    round,
+  })
+}
+
+/** Host-only: move from clue phase to guessing. */
+export async function beginGuessing(code) {
+  await update(roundRef(code), { phase: 'guessing' })
 }
 
 export function subscribeToRoom(code, callback, onError) {
-  return onValue(roomRef(code), (snapshot) => {
-    callback(snapshot.exists() ? snapshot.val() : null)
-  }, onError)
+  return onValue(
+    roomRef(code),
+    (snapshot) => {
+      callback(snapshot.exists() ? snapshot.val() : null)
+    },
+    onError,
+  )
+}
+
+export function teamDisplay(team) {
+  if (team === 'a') return 'الفريق أ'
+  if (team === 'b') return 'الفريق ب'
+  return team
 }

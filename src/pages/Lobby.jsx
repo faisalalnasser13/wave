@@ -2,12 +2,10 @@ import { useEffect, useMemo, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { Button, PageShell } from '../components/ui'
 import { useAuth } from '../hooks/useAuth'
-import { setPlayerTeam, startGame, subscribeToRoom } from '../lib/game'
+import { setPlayerTeam, startGame, subscribeToRoom, teamDisplay } from '../lib/game'
 
 function teamLabel(team) {
-  if (team === 'a') return 'الفريق أ'
-  if (team === 'b') return 'الفريق ب'
-  return 'بدون فريق'
+  return team ? teamDisplay(team) : 'بدون فريق'
 }
 
 export default function Lobby() {
@@ -39,6 +37,12 @@ export default function Lobby() {
   const canStart = teamACount >= 1 && teamBCount >= 1
   const inLobby = room?.status === 'lobby'
 
+  useEffect(() => {
+    if (room?.status === 'playing') {
+      navigate(`/game/${code}`, { replace: true })
+    }
+  }, [room?.status, code, navigate])
+
   async function pickTeam(team) {
     setBusy(true)
     setError(null)
@@ -56,7 +60,8 @@ export default function Lobby() {
     setBusy(true)
     setError(null)
     try {
-      await startGame(code)
+      await startGame(code, players)
+      navigate(`/game/${code}`)
     } catch (err) {
       setError(err.message)
     } finally {
@@ -87,7 +92,7 @@ export default function Lobby() {
     <PageShell title="الردهة" subtitle={`رمز الغرفة: ${code}`}>
       {!inLobby && (
         <p className="rounded-xl bg-violet-50 px-4 py-3 text-center font-medium text-violet-800">
-          اللعبة بدأت — المرحلة القادمة قريباً
+          جاري الانتقال للعبة...
         </p>
       )}
 
