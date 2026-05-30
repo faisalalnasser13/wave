@@ -1,6 +1,7 @@
 import { get, onValue, ref, runTransaction, set, update } from 'firebase/database'
 import { db } from '../firebase'
 import { generateRoomCode } from './roomCode'
+import { phaseEndTimestamp, TIMERS } from './timers'
 import { SPECTRUMS } from '../words'
 
 function playerRef(code, uid) {
@@ -43,6 +44,9 @@ function buildRoundSetup(players, activeTeam, usedSpectrums) {
     right: spectrum.right,
     spectrumIndex: spectrum.index,
     targetCenter: Math.floor(Math.random() * 101),
+    clue: '',
+    clueFinished: null,
+    phaseEndsAt: phaseEndTimestamp(TIMERS.clueSec),
   }
 }
 
@@ -118,9 +122,39 @@ export async function startGame(code, players) {
   })
 }
 
-/** Host-only: move from clue phase to guessing. */
+/** Host-only: clue phase → guessing. */
 export async function beginGuessing(code) {
-  await update(roundRef(code), { phase: 'guessing' })
+  await update(roundRef(code), {
+    phase: 'guessing',
+    phaseEndsAt: phaseEndTimestamp(TIMERS.guessSec),
+    clueFinished: null,
+  })
+}
+
+/** Captain signals clue is ready; host client advances to guessing. */
+export async function signalClueDone(code) {
+  await update(roundRef(code), { clueFinished: true })
+}
+
+/** Captain updates the clue text (one short word/phrase). */
+export async function setClueText(code, clue) {
+  await update(roundRef(code), { clue: clue.trim().slice(0, 40) })
+}
+
+/** Host-only: clue timer expired with no clue — no points, next team's turn. */
+export async function skipClueToNextTeam(code, room) {
+  const players = Object.entries(room.players).map(([id, player]) => ({
+    id,
+    ...player,
+  }))
+  const nextTeam = room.round.activeTeam === 'a' ? 'b' : 'a'
+  const usedSpectrums = room.usedSpectrums || {}
+  const round = buildRoundSetup(players, nextTeam, usedSpectrums)
+
+  await update(roomRef(code), {
+    usedSpectrums: { ...usedSpectrums, [round.spectrumIndex]: true },
+    round,
+  })
 }
 
 export function subscribeToRoom(code, callback, onError) {

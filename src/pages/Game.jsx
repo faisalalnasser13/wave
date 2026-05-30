@@ -1,9 +1,11 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
+import { CaptainClueInput, ClueDisplay, PhaseCountdown } from '../components/CluePhase'
 import SpectrumBar from '../components/SpectrumBar'
 import { Button, PageShell } from '../components/ui'
 import { useAuth } from '../hooks/useAuth'
-import { beginGuessing, subscribeToRoom, teamDisplay } from '../lib/game'
+import { useCountdown, useHostCluePhase } from '../hooks/usePhaseTimer'
+import { setClueText, signalClueDone, subscribeToRoom, teamDisplay } from '../lib/game'
 
 export default function Game() {
   const { code } = useParams()
@@ -41,12 +43,28 @@ export default function Game() {
   const inCluePhase = round?.phase === 'clue'
   const inGuessingPhase = round?.phase === 'guessing'
 
-  async function handleBeginGuessing() {
-    if (!isHost || !inCluePhase) return
+  useHostCluePhase(code, room, isHost)
+
+  const { expired: clueExpired } = useCountdown(inCluePhase ? round?.phaseEndsAt : null)
+
+  const saveClue = useCallback(
+    async (text) => {
+      try {
+        await setClueText(code, text)
+      } catch (err) {
+        setError(err.message)
+      }
+    },
+    [code],
+  )
+
+  async function handleClueDone(clueText) {
+    if (!isCaptain || !inCluePhase) return
     setBusy(true)
     setError(null)
     try {
-      await beginGuessing(code)
+      await setClueText(code, clueText)
+      await signalClueDone(code)
     } catch (err) {
       setError(err.message)
     } finally {
@@ -75,6 +93,10 @@ export default function Game() {
 
   return (
     <PageShell title="موجة" subtitle={`رمز الغرفة: ${code}`}>
+      {inCluePhase && (
+        <PhaseCountdown phaseEndsAt={round.phaseEndsAt} label="الوقت المتبقي للتلميح" />
+      )}
+
       <section className="rounded-xl bg-violet-50 px-4 py-4 text-center">
         <p className="text-lg font-semibold text-violet-900">
           دور {teamDisplay(round.activeTeam)}
@@ -84,17 +106,15 @@ export default function Game() {
           <span className="font-semibold">{captain?.name ?? '—'}</span>
           {isCaptain && <span className="mr-1 text-sm text-violet-600">(أنت)</span>}
         </p>
-        {inCluePhase && (
-          <p className="mt-2 text-sm text-neutral-600">
-            {isCaptain
-              ? 'أعطِ فريقك تلميحاً — لا تكشف الهدف!'
-              : 'استمع لتلميح القائد'}
-          </p>
+        {inCluePhase && !isCaptain && (
+          <p className="mt-2 text-sm font-medium text-neutral-600">الكابتن يعطي التلميح…</p>
         )}
         {inGuessingPhase && (
           <p className="mt-2 text-sm text-neutral-600">مرحلة التخمين — قريباً</p>
         )}
       </section>
+
+      <ClueDisplay clue={round.clue} />
 
       <section className="flex flex-col gap-4 rounded-xl border border-neutral-200 bg-white p-4">
         <h2 className="text-center text-lg font-semibold text-neutral-800">طيف الإجابة</h2>
@@ -104,17 +124,26 @@ export default function Game() {
           targetCenter={round.targetCenter}
           showTarget={isCaptain}
         />
-        {isCaptain && (
+        {isCaptain && inCluePhase && (
           <p className="text-center text-xs text-violet-600">
             المناطق الملوّنة = نقاط 1–4 (أغمق = أعلى)
           </p>
         )}
       </section>
 
-      {isHost && inCluePhase && (
-        <Button onClick={handleBeginGuessing} disabled={busy}>
-          بدأ التخمين
-        </Button>
+      {isCaptain && inCluePhase && !clueExpired && (
+        <CaptainClueInput
+          initialClue={round.clue}
+          onSave={saveClue}
+          onDone={handleClueDone}
+          busy={busy}
+        />
+      )}
+
+      {inCluePhase && clueExpired && !round.clue?.trim() && (
+        <p className="rounded-xl bg-red-50 px-4 py-3 text-center text-red-700">
+          انتهى الوقت — لا نقاط، ينتقل الدور للفريق الآخر
+        </p>
       )}
 
       {error && (
