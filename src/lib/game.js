@@ -1,7 +1,7 @@
 import { get, onValue, ref, runTransaction, set, update } from 'firebase/database'
 import { db } from '../firebase'
 import { generateRoomCode, isValidRoomCode, normalizeRoomCode } from './roomCode'
-import { scoreBand, isBetCorrect, SCORING } from './scoring'
+import { scoreBand, isBetCorrect, SCORING, getWinner } from './scoring'
 import { DEFAULT_TIMERS, normalizeTimers, phaseEndTimestamp } from './timers'
 import { SPECTRUMS } from '../words'
 
@@ -21,22 +21,38 @@ function guesserIdRef(code) {
   return ref(db, `game/${code}/round/guesserId`)
 }
 
-function pickCaptain(players, team) {
-  const teamPlayers = players.filter((p) => p.team === team)
+function teamPlayersSorted(players, team) {
+  return players.filter((p) => p.team === team).sort((a, b) => a.id.localeCompare(b.id))
+}
+
+function nextCaptainId(players, team, previousCaptainId) {
+  const teamPlayers = teamPlayersSorted(players, team)
   if (teamPlayers.length === 0) {
     throw new Error('لا يوجد لاعبون في الفريق')
   }
-  return teamPlayers[Math.floor(Math.random() * teamPlayers.length)].id
+  if (!previousCaptainId) {
+    return teamPlayers[0].id
+  }
+  const idx = teamPlayers.findIndex((p) => p.id === previousCaptainId)
+  const nextIdx = idx === -1 ? 0 : (idx + 1) % teamPlayers.length
+  return teamPlayers[nextIdx].id
+}
+
+function pickCaptain(players, team) {
+  return nextCaptainId(players, team, null)
 }
 
 function pickSpectrum(usedSpectrums = {}) {
-  const used = new Set(Object.keys(usedSpectrums).map(Number))
-  const available = SPECTRUMS.map((_, index) => index).filter((i) => !used.has(i))
+  let pool = usedSpectrums ?? {}
+  let used = new Set(Object.keys(pool).map(Number))
+  let available = SPECTRUMS.map((_, index) => index).filter((i) => !used.has(i))
   if (available.length === 0) {
-    throw new Error('نفدت البطاقات')
+    pool = {}
+    used = new Set()
+    available = SPECTRUMS.map((_, index) => index)
   }
   const index = available[Math.floor(Math.random() * available.length)]
-  return { index, ...SPECTRUMS[index] }
+  return { index, spectrum: SPECTRUMS[index], usedSpectrums: { ...pool, [index]: true } }
 }
 
 function playersFromRoom(room) {
@@ -55,24 +71,30 @@ export function eligibleGuessers(players, activeTeam, captainId) {
   return players.filter((p) => p.team === activeTeam && p.id !== captainId)
 }
 
-function buildRoundSetup(players, activeTeam, usedSpectrums, timers) {
+function buildRoundSetup(players, activeTeam, usedSpectrums, timers, previousCaptainId) {
   const t = normalizeTimers(timers)
-  const spectrum = pickSpectrum(usedSpectrums)
+  const { index, spectrum, usedSpectrums: nextUsed } = pickSpectrum(usedSpectrums)
   return {
-    activeTeam,
-    captainId: pickCaptain(players, activeTeam),
-    phase: 'clue',
-    left: spectrum.left,
-    right: spectrum.right,
-    spectrumIndex: spectrum.index,
-    targetCenter: Math.floor(Math.random() * 101),
-    clue: '',
-    clueFinished: null,
-    guesserId: null,
-    dial: null,
-    guess: null,
-    submitRequested: null,
-    phaseEndsAt: phaseEndTimestamp(t.clueSec),
+    round: {
+      activeTeam,
+      captainId: nextCaptainId(players, activeTeam, previousCaptainId),
+      phase: 'clue',
+      left: spectrum.left,
+      right: spectrum.right,
+      spectrumIndex: index,
+      targetCenter: Math.floor(Math.random() * 101),
+      clue: '',
+      clueFinished: null,
+      guesserId: null,
+      dial: null,
+      guess: null,
+      submitRequested: null,
+      bet: null,
+      betLocked: null,
+      nextRequested: null,
+      phaseEndsAt: phaseEndTimestamp(t.clueSec),
+    },
+    usedSpectrums: nextUsed,
   }
 }
 
@@ -151,11 +173,13 @@ export async function setRoomTimers(code, timers) {
 }
 
 export async function startGame(code, players, timers) {
-  const round = buildRoundSetup(players, 'a', {}, timers)
+  const { round, usedSpectrums } = buildRoundSetup(players, 'a', {}, timers, null)
   await update(roomRef(code), {
     status: 'playing',
     scores: { a: 0, b: 0 },
-    usedSpectrums: { [round.spectrumIndex]: true },
+    usedSpectrums,
+    lastCaptain: { a: round.captainId, b: null },
+    winner: null,
     round,
   })
 }
@@ -189,12 +213,20 @@ export async function submitClue(code, clue) {
 
 export async function skipClueToNextTeam(code, room) {
   const players = playersFromRoom(room)
-  const nextTeam = room.round.activeTeam === 'a' ? 'b' : 'a'
+  const nextTeam = opposingTeam(room.round.activeTeam)
   const usedSpectrums = room.usedSpectrums || {}
-  const round = buildRoundSetup(players, nextTeam, usedSpectrums, room.timers)
+  const prevCaptain = room.lastCaptain?.[nextTeam] ?? null
+  const { round, usedSpectrums: nextUsed } = buildRoundSetup(
+    players,
+    nextTeam,
+    usedSpectrums,
+    room.timers,
+    prevCaptain,
+  )
 
   await update(roomRef(code), {
-    usedSpectrums: { ...usedSpectrums, [round.spectrumIndex]: true },
+    usedSpectrums: nextUsed,
+    lastCaptain: { ...(room.lastCaptain ?? {}), [nextTeam]: round.captainId },
     round,
   })
 }
@@ -353,7 +385,7 @@ export async function tryBeginReveal(code) {
   return result.committed
 }
 
-/** Submit or timer → next round (any client; transaction prevents races). */
+/** Submit or timer → next round or game over (any client; transaction prevents races). */
 export async function tryStartNextRound(code) {
   const result = await runTransaction(roomRef(code), (data) => {
     if (!data?.round || data.round.phase !== 'reveal') {
@@ -365,18 +397,64 @@ export async function tryStartNextRound(code) {
       return undefined
     }
 
+    const scores = { a: data.scores?.a ?? 0, b: data.scores?.b ?? 0 }
+    const winner = getWinner(scores)
+    if (winner) {
+      return {
+        ...data,
+        status: 'finished',
+        winner,
+        round: null,
+      }
+    }
+
     const players = Object.entries(data.players ?? {}).map(([id, p]) => ({ id, ...p }))
     const nextTeam = opposingTeam(data.round.activeTeam)
     const usedSpectrums = data.usedSpectrums || {}
-    const round = buildRoundSetup(players, nextTeam, usedSpectrums, data.timers)
+    const prevCaptain = data.lastCaptain?.[nextTeam] ?? null
+    const { round, usedSpectrums: nextUsed } = buildRoundSetup(
+      players,
+      nextTeam,
+      usedSpectrums,
+      data.timers,
+      prevCaptain,
+    )
 
     return {
       ...data,
-      usedSpectrums: { ...usedSpectrums, [round.spectrumIndex]: true },
+      usedSpectrums: nextUsed,
+      lastCaptain: { ...(data.lastCaptain ?? {}), [nextTeam]: round.captainId },
       round,
     }
   })
   return result.committed
+}
+
+/** Host-only: reset game back to lobby. */
+export async function resetToLobby(code, uid, room) {
+  const host = room.players?.[uid]
+  if (!host?.isHost) {
+    throw new Error('المضيف فقط')
+  }
+
+  const updates = {
+    status: 'lobby',
+    scores: { a: 0, b: 0 },
+    usedSpectrums: null,
+    lastCaptain: null,
+    winner: null,
+    round: null,
+  }
+
+  await update(roomRef(code), updates)
+
+  const teamResets = {}
+  for (const id of Object.keys(room.players ?? {})) {
+    teamResets[`players/${id}/team`] = null
+  }
+  if (Object.keys(teamResets).length > 0) {
+    await update(roomRef(code), teamResets)
+  }
 }
 
 /** Any player taps continue after reveal. */

@@ -5,6 +5,7 @@ import { CaptainClueInput, ClueDisplay, PhaseCountdown } from '../components/Clu
 import GuessingPhase from '../components/GuessingPhase'
 import RevealPhase from '../components/RevealPhase'
 import SpectrumBar from '../components/SpectrumBar'
+import WinnerScreen from '../components/WinnerScreen'
 import { Button, PageShell } from '../components/ui'
 import { useAuth } from '../hooks/useAuth'
 import {
@@ -46,6 +47,8 @@ export default function Game() {
     }
   }, [room?.status, code, navigate])
 
+  const isFinished = room?.status === 'finished'
+
   const players = useMemo(() => {
     if (!room?.players) return []
     return Object.entries(room.players).map(([id, player]) => ({ id, ...player }))
@@ -83,7 +86,36 @@ export default function Game() {
     }
   }
 
-  if (!room || !round) {
+  if (!room) {
+    return (
+      <PageShell title="موجة" subtitle={`رمز الغرفة: ${code}`}>
+        <p className="text-center text-neutral-500">جاري التحميل...</p>
+      </PageShell>
+    )
+  }
+
+  if (isFinished) {
+    return (
+      <>
+        <WinnerScreen
+          code={code}
+          room={room}
+          userId={user.uid}
+          isHost={isHost}
+          onError={setError}
+          busy={busy}
+          setBusy={setBusy}
+        />
+        {error && (
+          <p className="mx-auto mt-4 max-w-md rounded-xl bg-red-50 px-4 py-3 text-center text-red-700">
+            {error}
+          </p>
+        )}
+      </>
+    )
+  }
+
+  if (!round) {
     return (
       <PageShell title="موجة" subtitle={`رمز الغرفة: ${code}`}>
         <p className="text-center text-neutral-500">جاري التحميل...</p>
