@@ -1,11 +1,19 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
+import BettingPhase from '../components/BettingPhase'
 import { CaptainClueInput, ClueDisplay, PhaseCountdown } from '../components/CluePhase'
+import GuessingPhase from '../components/GuessingPhase'
+import RevealPhase from '../components/RevealPhase'
 import SpectrumBar from '../components/SpectrumBar'
 import { Button, PageShell } from '../components/ui'
 import { useAuth } from '../hooks/useAuth'
-import { useCountdown, useHostCluePhase } from '../hooks/usePhaseTimer'
-import { submitClue, subscribeToRoom, teamDisplay } from '../lib/game'
+import {
+  useCountdown,
+  useHostCluePhase,
+  useHostGuessingPhase,
+} from '../hooks/usePhaseTimer'
+import { useBettingAdvance, useRevealAdvance } from '../hooks/useBettingRevealAdvance'
+import { getScores, submitClue, subscribeToRoom, teamDisplay } from '../lib/game'
 import { isValidRoomCode, normalizeRoomCode } from '../lib/roomCode'
 
 export default function Game() {
@@ -45,13 +53,20 @@ export default function Game() {
 
   const me = players.find((p) => p.id === user.uid)
   const round = room?.round
+  const scores = getScores(room)
+  const isHost = me?.isHost === true
   const isCaptain = round?.captainId === user.uid
   const captain = players.find((p) => p.id === round?.captainId)
   const inCluePhase = round?.phase === 'clue'
   const inGuessingPhase = round?.phase === 'guessing'
+  const inBettingPhase = round?.phase === 'betting'
+  const inRevealPhase = round?.phase === 'reveal'
   const clueSubmitted = Boolean(round?.clue?.trim())
 
-  useHostCluePhase(code, room, me?.isHost === true)
+  useHostCluePhase(code, room, isHost)
+  useHostGuessingPhase(code, room, isHost)
+  useBettingAdvance(code, room)
+  useRevealAdvance(code, room)
 
   const { expired: clueExpired } = useCountdown(inCluePhase ? round?.phaseEndsAt : null)
 
@@ -89,47 +104,83 @@ export default function Game() {
 
   return (
     <PageShell title="موجة" subtitle={`رمز الغرفة: ${code}`}>
+      <div className="flex justify-center gap-6 rounded-xl bg-neutral-100 px-4 py-3 text-center">
+        <div>
+          <p className="text-xs text-neutral-500">الفريق أ</p>
+          <p className="text-2xl font-bold text-sky-700">{scores.a}</p>
+        </div>
+        <div>
+          <p className="text-xs text-neutral-500">الفريق ب</p>
+          <p className="text-2xl font-bold text-rose-700">{scores.b}</p>
+        </div>
+      </div>
+
       {inCluePhase && (
-        <PhaseCountdown phaseEndsAt={round.phaseEndsAt} label="الوقت المتبقي للتلميح" />
+        <>
+          <PhaseCountdown phaseEndsAt={round.phaseEndsAt} label="الوقت المتبقي للتلميح" />
+          <section className="rounded-xl bg-violet-50 px-4 py-4 text-center">
+            <p className="text-lg font-semibold text-violet-900">
+              دور {teamDisplay(round.activeTeam)}
+            </p>
+            <p className="mt-1 text-neutral-700">
+              القائد:{' '}
+              <span className="font-semibold">{captain?.name ?? '—'}</span>
+              {isCaptain && <span className="mr-1 text-sm text-violet-600">(أنت)</span>}
+            </p>
+            {!isCaptain && !clueSubmitted && (
+              <p className="mt-2 text-sm font-medium text-neutral-600">الكابتن يعطي التلميح…</p>
+            )}
+          </section>
+          <ClueDisplay clue={round.clue} visible={clueSubmitted} />
+          <section className="flex flex-col gap-4 rounded-xl border border-neutral-200 bg-white p-4">
+            <h2 className="text-center text-lg font-semibold text-neutral-800">طيف الإجابة</h2>
+            <SpectrumBar
+              left={round.left}
+              right={round.right}
+              targetCenter={round.targetCenter}
+              showTarget={isCaptain}
+            />
+          </section>
+          {isCaptain && !clueSubmitted && !clueExpired && (
+            <CaptainClueInput onSubmit={handleClueSubmit} busy={busy} />
+          )}
+          {clueExpired && !clueSubmitted && (
+            <p className="rounded-xl bg-red-50 px-4 py-3 text-center text-red-700">
+              انتهى الوقت — لا نقاط، ينتقل الدور للفريق الآخر
+            </p>
+          )}
+        </>
       )}
 
-      <section className="rounded-xl bg-violet-50 px-4 py-4 text-center">
-        <p className="text-lg font-semibold text-violet-900">
-          دور {teamDisplay(round.activeTeam)}
-        </p>
-        <p className="mt-1 text-neutral-700">
-          القائد:{' '}
-          <span className="font-semibold">{captain?.name ?? '—'}</span>
-          {isCaptain && <span className="mr-1 text-sm text-violet-600">(أنت)</span>}
-        </p>
-        {inCluePhase && !isCaptain && !clueSubmitted && (
-          <p className="mt-2 text-sm font-medium text-neutral-600">الكابتن يعطي التلميح…</p>
-        )}
-        {inGuessingPhase && (
-          <p className="mt-2 text-sm text-neutral-600">مرحلة التخمين — قريباً</p>
-        )}
-      </section>
-
-      <ClueDisplay clue={round.clue} visible={clueSubmitted} />
-
-      <section className="flex flex-col gap-4 rounded-xl border border-neutral-200 bg-white p-4">
-        <h2 className="text-center text-lg font-semibold text-neutral-800">طيف الإجابة</h2>
-        <SpectrumBar
-          left={round.left}
-          right={round.right}
-          targetCenter={round.targetCenter}
-          showTarget={isCaptain}
+      {inGuessingPhase && (
+        <GuessingPhase
+          code={code}
+          round={round}
+          players={players}
+          userId={user.uid}
+          onError={setError}
         />
-      </section>
-
-      {isCaptain && inCluePhase && !clueSubmitted && !clueExpired && (
-        <CaptainClueInput onSubmit={handleClueSubmit} busy={busy} />
       )}
 
-      {inCluePhase && clueExpired && !clueSubmitted && (
-        <p className="rounded-xl bg-red-50 px-4 py-3 text-center text-red-700">
-          انتهى الوقت — لا نقاط، ينتقل الدور للفريق الآخر
-        </p>
+      {inBettingPhase && (
+        <BettingPhase
+          code={code}
+          round={round}
+          room={room}
+          me={me}
+          onError={setError}
+        />
+      )}
+
+      {inRevealPhase && (
+        <RevealPhase
+          code={code}
+          room={room}
+          round={round}
+          onError={setError}
+          busy={busy}
+          setBusy={setBusy}
+        />
       )}
 
       {error && (

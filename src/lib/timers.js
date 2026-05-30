@@ -2,6 +2,7 @@ export const DEFAULT_TIMERS = {
   clueSec: 45,
   guessSec: 60,
   betSec: 30,
+  revealSec: 12,
 }
 
 export function normalizeTimers(raw) {
@@ -10,6 +11,7 @@ export function normalizeTimers(raw) {
     clueSec: clampTimer(source.clueSec, DEFAULT_TIMERS.clueSec),
     guessSec: clampTimer(source.guessSec, DEFAULT_TIMERS.guessSec),
     betSec: clampTimer(source.betSec, DEFAULT_TIMERS.betSec),
+    revealSec: clampTimer(source.revealSec, DEFAULT_TIMERS.revealSec),
   }
 }
 

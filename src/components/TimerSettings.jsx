@@ -13,7 +13,7 @@ export default function TimerSettings({ timers, readOnly, onSave, busy }) {
     return (
       <section className="rounded-xl border border-neutral-200 bg-white p-4">
         <h2 className="mb-3 text-lg font-semibold text-neutral-800">مدة المراحل (ثانية)</h2>
-        <ul className="grid grid-cols-3 gap-2 text-center text-sm">
+        <ul className="grid grid-cols-2 gap-2 text-center text-sm sm:grid-cols-4">
           <li className="rounded-lg bg-neutral-50 py-2">
             <p className="text-neutral-500">التلميح</p>
             <p className="text-lg font-bold">{local.clueSec}</p>
@@ -25,6 +25,10 @@ export default function TimerSettings({ timers, readOnly, onSave, busy }) {
           <li className="rounded-lg bg-neutral-50 py-2">
             <p className="text-neutral-500">الرهان</p>
             <p className="text-lg font-bold">{local.betSec}</p>
+          </li>
+          <li className="rounded-lg bg-neutral-50 py-2">
+            <p className="text-neutral-500">الكشف</p>
+            <p className="text-lg font-bold">{local.revealSec}</p>
           </li>
         </ul>
       </section>
@@ -38,7 +42,7 @@ export default function TimerSettings({ timers, readOnly, onSave, busy }) {
   return (
     <section className="flex flex-col gap-3 rounded-xl border border-neutral-200 bg-white p-4">
       <h2 className="text-lg font-semibold text-neutral-800">مدة المراحل (ثانية)</h2>
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
         <label className="flex flex-col gap-1">
           <span className="text-sm text-neutral-600">التلميح</span>
           <TextInput
@@ -67,6 +71,16 @@ export default function TimerSettings({ timers, readOnly, onSave, busy }) {
             max={300}
             value={local.betSec}
             onChange={(e) => update('betSec', e.target.value)}
+          />
+        </label>
+        <label className="flex flex-col gap-1">
+          <span className="text-sm text-neutral-600">الكشف</span>
+          <TextInput
+            type="number"
+            min={10}
+            max={300}
+            value={local.revealSec}
+            onChange={(e) => update('revealSec', e.target.value)}
           />
         </label>
       </div>
