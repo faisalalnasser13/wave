@@ -1,0 +1,94 @@
+import { useState } from 'react'
+import { useNavigate } from 'react-router-dom'
+import { Button, PageShell, TextInput } from '../components/ui'
+import { useAuth } from '../hooks/useAuth'
+import { createGame, joinGame } from '../lib/game'
+
+export default function Home() {
+  const { user } = useAuth()
+  const navigate = useNavigate()
+  const [name, setName] = useState('')
+  const [roomCode, setRoomCode] = useState('')
+  const [loading, setLoading] = useState(false)
+  const [error, setError] = useState(null)
+
+  async function handleCreate() {
+    setError(null)
+    setLoading(true)
+    try {
+      const code = await createGame(user.uid, name)
+      navigate(`/lobby/${code}`)
+    } catch (err) {
+      setError(err.message)
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  async function handleJoin(e) {
+    e.preventDefault()
+    setError(null)
+    setLoading(true)
+    try {
+      const code = await joinGame(roomCode, user.uid, name)
+      navigate(`/lobby/${code}`)
+    } catch (err) {
+      setError(err.message)
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  return (
+    <PageShell title="موجة" subtitle="لعبة جماعية بالعربي">
+      <section className="flex flex-col gap-4">
+        <label className="flex flex-col gap-2">
+          <span className="text-sm font-medium text-neutral-700">اسمك</span>
+          <TextInput
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            placeholder="مثال: سارة"
+            maxLength={20}
+            autoComplete="nickname"
+          />
+        </label>
+
+        <Button onClick={handleCreate} disabled={loading || !name.trim()}>
+          إنشاء لعبة
+        </Button>
+      </section>
+
+      <div className="flex items-center gap-3 text-neutral-400">
+        <div className="h-px flex-1 bg-neutral-200" />
+        <span className="text-sm">أو</span>
+        <div className="h-px flex-1 bg-neutral-200" />
+      </div>
+
+      <form className="flex flex-col gap-4" onSubmit={handleJoin}>
+        <label className="flex flex-col gap-2">
+          <span className="text-sm font-medium text-neutral-700">رمز الغرفة</span>
+          <TextInput
+            value={roomCode}
+            onChange={(e) => setRoomCode(e.target.value.toUpperCase())}
+            placeholder="ABCD"
+            maxLength={4}
+            className="tracking-widest uppercase"
+            dir="ltr"
+          />
+        </label>
+
+        <Button
+          type="submit"
+          variant="secondary"
+          disabled={loading || !name.trim() || roomCode.trim().length !== 4}
+        >
+          انضمام
+        </Button>
+      </form>
+
+      {error && (
+        <p className="rounded-xl bg-red-50 px-4 py-3 text-center text-red-700">{error}</p>
+      )}
+    </PageShell>
+  )
+}

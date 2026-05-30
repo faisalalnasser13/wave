@@ -1,0 +1,36 @@
+---
+alwaysApply: true
+description: Core conventions for the Arabic Wavelength multiplayer game
+---
+
+# Project: Arabic Wavelength party game (موجة)
+
+A mobile-first, real-time multiplayer party game. Friends join from their own
+phones via a room code. Priority is a reliable working version over extra features.
+
+## Stack — do not deviate
+- Vite + React + Tailwind CSS. Plain JavaScript (JSX), not TypeScript.
+- Firebase Realtime Database for all shared state; Firebase Anonymous Auth for player identity.
+- Firebase config comes from VITE_ env vars in .env — never hardcode keys, never commit .env.
+- Framer Motion for the dial drag and reveal animations.
+
+## Language & layout — non-negotiable
+- All UI text is in Arabic.
+- Full RTL: <html dir="rtl" lang="ar">. Use the Google Font "Cairo".
+- Large tap targets sized for phones.
+
+## Multiplayer rules — the bugs live here, follow exactly
+- The HOST's client is the only one that drives phase transitions: starting a round,
+  handling time-up, revealing the target, advancing to the next round, picking the next card.
+  Other clients never trigger these — this prevents race conditions.
+- During a guessing phase, only the player whose id == round.guesserId may write the dial
+  value. Everyone else renders the dial READ-ONLY but sees it move live.
+- Only one guesser holds the dial at a time (first to claim wins it); a "pass" hands it over.
+- The captain is the only player who can see the target band.
+
+## Working style
+- Build ONE feature at a time; do not scaffold the whole game in a single step.
+- After each feature, stop and tell me how to test it before continuing.
+- No in-app chat or voice — players talk in person or on a separate call. Never add these.
+- Keep state shape flat and simple under game/{roomCode}.
+- When unsure about game logic, ask rather than inventing rules.
