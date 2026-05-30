@@ -6,6 +6,7 @@ import GuessingPhase from '../components/GuessingPhase'
 import RevealPhase from '../components/RevealPhase'
 import SpectrumBar from '../components/SpectrumBar'
 import WinnerScreen from '../components/WinnerScreen'
+import Scoreboard from '../components/Scoreboard'
 import { Button, PageShell } from '../components/ui'
 import { useAuth } from '../hooks/useAuth'
 import {
@@ -13,7 +14,7 @@ import {
   useHostCluePhase,
   useHostGuessingPhase,
 } from '../hooks/usePhaseTimer'
-import { useBettingAdvance, useRevealAdvance } from '../hooks/useBettingRevealAdvance'
+import { useBettingAdvance } from '../hooks/useBettingRevealAdvance'
 import { getScores, submitClue, subscribeToRoom, teamDisplay } from '../lib/game'
 import { isValidRoomCode, normalizeRoomCode } from '../lib/roomCode'
 
@@ -69,7 +70,6 @@ export default function Game() {
   useHostCluePhase(code, room, isHost)
   useHostGuessingPhase(code, room, isHost)
   useBettingAdvance(code, room)
-  useRevealAdvance(code, room)
 
   const { expired: clueExpired } = useCountdown(inCluePhase ? round?.phaseEndsAt : null)
 
@@ -136,16 +136,7 @@ export default function Game() {
 
   return (
     <PageShell title="موجة" subtitle={`رمز الغرفة: ${code}`}>
-      <div className="flex justify-center gap-6 rounded-xl bg-neutral-100 px-4 py-3 text-center">
-        <div>
-          <p className="text-xs text-neutral-500">الفريق أ</p>
-          <p className="text-2xl font-bold text-sky-700">{scores.a}</p>
-        </div>
-        <div>
-          <p className="text-xs text-neutral-500">الفريق ب</p>
-          <p className="text-2xl font-bold text-rose-700">{scores.b}</p>
-        </div>
-      </div>
+      {!inRevealPhase && <Scoreboard scores={scores} />}
 
       {inCluePhase && (
         <>

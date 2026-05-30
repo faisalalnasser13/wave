@@ -1,5 +1,5 @@
-import { PhaseCountdown } from './CluePhase'
 import SpectrumRevealBar from './SpectrumRevealBar'
+import Scoreboard from './Scoreboard'
 import { Button } from './ui'
 import { getOpposingTeam, getScores, requestNextRound, teamDisplay } from '../lib/game'
 
@@ -23,7 +23,7 @@ export default function RevealPhase({ code, room, round, onError, busy, setBusy 
 
   return (
     <>
-      <PhaseCountdown phaseEndsAt={round.phaseEndsAt} label="الانتقال للجولة التالية" />
+      <Scoreboard scores={scores} large />
 
       <section className="rounded-xl bg-violet-50 px-4 py-4 text-center">
         <p className="text-xl font-bold text-violet-900">كشف الهدف!</p>
@@ -41,36 +41,24 @@ export default function RevealPhase({ code, room, round, onError, busy, setBusy 
         />
       </section>
 
-      <section className="flex flex-col gap-3 rounded-xl border border-neutral-200 bg-white p-4">
-        <h3 className="text-center font-semibold text-neutral-800">ملخص النقاط</h3>
-        <div className="space-y-2 text-center text-neutral-700">
-          <p>
-            {teamDisplay(activeTeam)}:{' '}
-            <span className="font-bold text-violet-700">{bandPoints}</span> نقطة (التخمين)
-          </p>
-          <p>
-            {teamDisplay(opposing)}:{' '}
-            <span className="font-bold text-violet-700">{betPoints}</span> نقطة (الرهان)
-            {round.bet?.direction ? (
-              <span className="text-sm text-neutral-500">
-                {' '}
-                — {round.betCorrect ? 'صحيح ✓' : 'خطأ'}
-              </span>
-            ) : (
-              <span className="text-sm text-neutral-500"> — لم يُراهن</span>
-            )}
-          </p>
-        </div>
-        <div className="mt-2 flex justify-center gap-8 border-t border-neutral-100 pt-3">
-          <div>
-            <p className="text-xs text-neutral-500">الفريق أ</p>
-            <p className="text-2xl font-bold text-sky-700">{scores.a}</p>
-          </div>
-          <div>
-            <p className="text-xs text-neutral-500">الفريق ب</p>
-            <p className="text-2xl font-bold text-rose-700">{scores.b}</p>
-          </div>
-        </div>
+      <section className="flex flex-col gap-2 rounded-xl border border-neutral-200 bg-white p-4 text-center text-neutral-700">
+        <h3 className="font-semibold text-neutral-800">نقاط هذه الجولة</h3>
+        <p>
+          {teamDisplay(activeTeam)}:{' '}
+          <span className="font-bold text-violet-700">{bandPoints}</span> (التخمين)
+        </p>
+        <p>
+          {teamDisplay(opposing)}:{' '}
+          <span className="font-bold text-violet-700">{betPoints}</span> (الرهان)
+          {round.bet?.direction ? (
+            <span className="text-sm text-neutral-500">
+              {' '}
+              — {round.betCorrect ? 'صحيح ✓' : 'خطأ'}
+            </span>
+          ) : (
+            <span className="text-sm text-neutral-500"> — لم يُراهن</span>
+          )}
+        </p>
       </section>
 
       <Button onClick={handleContinue} disabled={busy}>

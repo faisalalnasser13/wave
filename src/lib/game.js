@@ -292,7 +292,7 @@ export async function finalizeGuess(code, room) {
       guess: dial,
       lastPoints: points,
       phase: 'betting',
-      phaseEndsAt: phaseEndTimestamp(t.betSec),
+      phaseEndsAt: phaseEndTimestamp(t.guessSec),
       submitRequested: null,
       bet: null,
       betLocked: null,
@@ -344,7 +344,6 @@ function revealPayload(data) {
   const opposing = opposingTeam(activeTeam)
   const bandPoints = round.lastPoints ?? scoreBand(guess, target)
   const betDirection = round.bet?.direction ?? null
-  const t = normalizeTimers(data.timers)
 
   let betPoints = 0
   let betCorrect = false
@@ -365,7 +364,7 @@ function revealPayload(data) {
     round: {
       ...round,
       phase: 'reveal',
-      phaseEndsAt: phaseEndTimestamp(t.revealSec),
+      phaseEndsAt: null,
       nextRequested: null,
       bandPoints,
       betPoints,
@@ -391,9 +390,7 @@ export async function tryStartNextRound(code) {
     if (!data?.round || data.round.phase !== 'reveal') {
       return undefined
     }
-    const expired =
-      data.round.phaseEndsAt != null && Date.now() >= data.round.phaseEndsAt
-    if (!data.round.nextRequested && !expired) {
+    if (!data.round.nextRequested) {
       return undefined
     }
 

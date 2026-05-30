@@ -24,7 +24,7 @@ export default function BettingPhase({ code, round, room, me, onError }) {
 
   return (
     <>
-      <PhaseCountdown phaseEndsAt={round.phaseEndsAt} label="الوقت المتبقي للرهان" />
+      <PhaseCountdown phaseEndsAt={round.phaseEndsAt} label="الوقت المتبقي للتخمين / الرهان" />
 
       <section className="rounded-xl bg-amber-50 px-4 py-4 text-center">
         <p className="text-lg font-semibold text-amber-900">مرحلة الرهان</p>

@@ -1,11 +1,7 @@
 import { motion } from 'framer-motion'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { bandStyles } from '../lib/scoring'
-import {
-  ScoreLegend,
-  SpectrumLabels,
-  TargetBands,
-} from './spectrumShared'
+import { ScoreLegend, SpectrumAxis, TargetBands } from './spectrumShared'
 
 const KNOB_SIZE = 32
 
@@ -79,9 +75,7 @@ export default function SpectrumDial({
   const knobRight = `calc(${canDrag ? localValue : displayValue}% - ${KNOB_SIZE / 2}px)`
 
   return (
-    <div className="flex flex-col gap-3">
-      <SpectrumLabels left={left} right={right} />
-
+    <SpectrumAxis left={left} right={right}>
       <div
         ref={trackRef}
         className={`relative h-14 ${canDrag ? 'cursor-grab active:cursor-grabbing' : ''}`}
@@ -113,6 +107,6 @@ export default function SpectrumDial({
       </div>
 
       {showTarget && bands.length > 0 && <ScoreLegend />}
-    </div>
+    </SpectrumAxis>
   )
 }

@@ -1,3 +1,5 @@
+import { TARGET_SEGMENT_POINTS } from '../lib/scoring'
+
 /** Captain target zone: green → yellow → orange → red → orange → yellow → green (equal width). */
 export const TARGET_BAND_COLORS = {
   1: 'bg-green-500/60',
@@ -6,15 +8,33 @@ export const TARGET_BAND_COLORS = {
   4: 'bg-red-500/75',
 }
 
-export const SCORE_LEGEND = [
-  { points: 1, color: 'bg-green-500', label: '1' },
-  { points: 2, color: 'bg-yellow-400', label: '2' },
-  { points: 3, color: 'bg-orange-500', label: '3' },
-  { points: 4, color: 'bg-red-500', label: '4' },
-  { points: 3, color: 'bg-orange-500', label: '3' },
-  { points: 2, color: 'bg-yellow-400', label: '2' },
-  { points: 1, color: 'bg-green-500', label: '1' },
-]
+export const TARGET_BAND_SOLID = {
+  1: 'bg-green-500',
+  2: 'bg-yellow-400',
+  3: 'bg-orange-500',
+  4: 'bg-red-500',
+}
+
+/** Seven equal discrete stripes — always LTR (left word → right word). */
+export function DiscreteSegmentStrip({ className = 'h-4', showNumbers = false, opaque = false }) {
+  const palette = opaque ? TARGET_BAND_SOLID : TARGET_BAND_COLORS
+  return (
+    <div dir="ltr" className={`flex overflow-hidden rounded-full ${className}`}>
+      {TARGET_SEGMENT_POINTS.map((points, index) => (
+        <div
+          key={index}
+          className={`flex min-w-0 flex-1 items-center justify-center ${palette[points]}`}
+        >
+          {showNumbers && (
+            <span className="text-[11px] font-bold leading-none text-white drop-shadow-[0_1px_1px_rgba(0,0,0,0.45)]">
+              {points}
+            </span>
+          )}
+        </div>
+      ))}
+    </div>
+  )
+}
 
 export function TargetBands({ bands }) {
   if (!bands.length) return null
@@ -28,20 +48,7 @@ export function TargetBands({ bands }) {
 }
 
 export function ScoreLegend() {
-  return (
-    <div className="flex flex-col gap-1">
-      <p className="text-center text-xs text-neutral-500">النقاط (7 شرائح متساوية — الأحمر = 4)</p>
-      <div className="flex h-3 overflow-hidden rounded-full">
-        {SCORE_LEGEND.map(({ points, color }) => (
-          <div key={points} className={`flex-1 ${color}`} title={`${points} نقاط`} />
-        ))}
-      </div>
-      <div className="flex justify-between text-xs font-medium text-neutral-600">
-        <span>1 — أطراف</span>
-        <span>4 — مركز</span>
-      </div>
-    </div>
-  )
+  return <DiscreteSegmentStrip opaque showNumbers className="h-5" />
 }
 
 export function SpectrumLabels({ left, right }) {
@@ -49,6 +56,16 @@ export function SpectrumLabels({ left, right }) {
     <div className="flex justify-between gap-4 text-lg font-semibold">
       <span>{left}</span>
       <span>{left === right ? '' : right}</span>
+    </div>
+  )
+}
+
+/** LTR axis: 0 = left word, 100 = right word (matches dial math). */
+export function SpectrumAxis({ left, right, className = 'flex flex-col gap-3', children }) {
+  return (
+    <div dir="ltr" className={className}>
+      <SpectrumLabels left={left} right={right} />
+      {children}
     </div>
   )
 }

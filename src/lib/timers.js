@@ -1,17 +1,17 @@
 export const DEFAULT_TIMERS = {
   clueSec: 45,
   guessSec: 60,
-  betSec: 30,
-  revealSec: 12,
 }
 
+/** guessSec covers both guessing and betting phases. */
 export function normalizeTimers(raw) {
-  const source = raw ?? DEFAULT_TIMERS
+  const source = raw ?? {}
   return {
     clueSec: clampTimer(source.clueSec, DEFAULT_TIMERS.clueSec),
-    guessSec: clampTimer(source.guessSec, DEFAULT_TIMERS.guessSec),
-    betSec: clampTimer(source.betSec, DEFAULT_TIMERS.betSec),
-    revealSec: clampTimer(source.revealSec, DEFAULT_TIMERS.revealSec),
+    guessSec: clampTimer(
+      source.guessSec ?? source.betSec ?? DEFAULT_TIMERS.guessSec,
+      DEFAULT_TIMERS.guessSec,
+    ),
   }
 }
 

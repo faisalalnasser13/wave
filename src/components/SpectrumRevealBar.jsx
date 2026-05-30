@@ -1,6 +1,6 @@
 import { motion } from 'framer-motion'
 import { bandStyles } from '../lib/scoring'
-import { ScoreLegend, SpectrumLabels, TargetBands } from './spectrumShared'
+import { ScoreLegend, SpectrumAxis, TargetBands } from './spectrumShared'
 
 const MARKER_SIZE = 28
 
@@ -33,18 +33,15 @@ export default function SpectrumRevealBar({
   const bands = showTarget && targetCenter != null ? bandStyles(targetCenter) : []
 
   return (
-    <div className="flex flex-col gap-3">
-      <SpectrumLabels left={left} right={right} />
-
+    <SpectrumAxis left={left} right={right}>
       <div className="relative h-14">
         <div className="absolute inset-0 overflow-hidden rounded-full border border-neutral-200 bg-white shadow-inner">
           {animateTarget ? (
             <motion.div
               className="absolute inset-0"
-              initial={{ opacity: 0, scaleX: 0.3 }}
-              animate={{ opacity: 1, scaleX: 1 }}
-              transition={{ type: 'spring', stiffness: 280, damping: 24 }}
-              style={{ transformOrigin: `${100 - targetCenter}% center` }}
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              transition={{ duration: 0.45, ease: 'easeOut' }}
             >
               <TargetBands bands={bands} />
             </motion.div>
@@ -57,6 +54,6 @@ export default function SpectrumRevealBar({
       </div>
 
       {showTarget && <ScoreLegend />}
-    </div>
+    </SpectrumAxis>
   )
 }
