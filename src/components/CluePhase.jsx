@@ -1,22 +1,4 @@
 import { useState } from 'react'
-import { useCountdown } from '../hooks/usePhaseTimer'
-
-export function PhaseCountdown({ phaseEndsAt, label }) {
-  const { remainingSec, expired } = useCountdown(phaseEndsAt)
-
-  if (!phaseEndsAt) return null
-
-  return (
-    <div className="flex flex-col items-center gap-1">
-      {label && <span className="text-sm text-neutral-600">{label}</span>}
-      <span
-        className={`text-3xl font-bold tabular-nums ${expired ? 'text-red-600' : 'text-violet-700'}`}
-      >
-        {expired ? '0' : remainingSec}
-      </span>
-    </div>
-  )
-}
 
 export function CaptainClueInput({ onSubmit, busy }) {
   const [clue, setClue] = useState('')
@@ -35,7 +17,7 @@ export function CaptainClueInput({ onSubmit, busy }) {
         />
       </label>
       <p className="text-center text-xs text-neutral-500">
-        لن يرى أحد التلميح حتى تضغط «انتهيت»
+        سيظهر التلميح للجميع بعد الضغط على «انتهيت»
       </p>
       <button
         type="button"

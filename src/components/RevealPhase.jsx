@@ -1,14 +1,18 @@
+import { motion } from 'framer-motion'
 import SpectrumRevealBar from './SpectrumRevealBar'
 import Scoreboard from './Scoreboard'
+import PhaseStatusBar from './PhaseStatusBar'
 import { Button } from './ui'
 import { getOpposingTeam, getScores, requestNextRound, teamDisplay } from '../lib/game'
+import { getPlayerColor } from '../lib/playerColors'
 
-export default function RevealPhase({ code, room, round, onError, busy, setBusy }) {
+export default function RevealPhase({ code, room, round, players, userId, onError, busy, setBusy }) {
   const scores = getScores(room)
   const activeTeam = round.activeTeam
   const opposing = getOpposingTeam(room)
   const bandPoints = round.bandPoints ?? round.lastPoints ?? 0
   const betPoints = round.betPoints ?? 0
+  const guesser = players.find((p) => p.id === round.guesserId)
 
   async function handleContinue() {
     setBusy(true)
@@ -23,11 +27,17 @@ export default function RevealPhase({ code, room, round, onError, busy, setBusy 
 
   return (
     <>
+      <PhaseStatusBar round={round} room={room} players={players} userId={userId} />
       <Scoreboard scores={scores} large />
 
-      <section className="rounded-xl bg-violet-50 px-4 py-4 text-center">
+      <motion.section
+        className="rounded-xl bg-violet-50 px-4 py-4 text-center"
+        initial={{ opacity: 0, y: 8 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ duration: 0.35 }}
+      >
         <p className="text-xl font-bold text-violet-900">كشف الهدف!</p>
-      </section>
+      </motion.section>
 
       <section className="flex flex-col gap-4 rounded-xl border border-neutral-200 bg-white p-4">
         <h2 className="text-center text-lg font-semibold text-neutral-800">النتيجة</h2>
@@ -35,17 +45,29 @@ export default function RevealPhase({ code, room, round, onError, busy, setBusy 
           left={round.left}
           right={round.right}
           guess={round.guess}
+          guesserId={round.guesserId}
           targetCenter={round.targetCenter}
           showTarget
           animateTarget
         />
       </section>
 
-      <section className="flex flex-col gap-2 rounded-xl border border-neutral-200 bg-white p-4 text-center text-neutral-700">
+      <motion.section
+        className="flex flex-col gap-2 rounded-xl border border-neutral-200 bg-white p-4 text-center text-neutral-700"
+        initial={{ opacity: 0, y: 10 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ delay: 0.85, duration: 0.4 }}
+      >
         <h3 className="font-semibold text-neutral-800">نقاط هذه الجولة</h3>
         <p>
           {teamDisplay(activeTeam)}:{' '}
           <span className="font-bold text-violet-700">{bandPoints}</span> (التخمين)
+          {guesser && (
+            <span className={`text-sm ${getPlayerColor(guesser.id).text}`}> — {guesser.name}</span>
+          )}
+          {!guesser && round.guess != null && (
+            <span className="text-sm text-neutral-500"> — انتهى الوقت</span>
+          )}
         </p>
         <p>
           {teamDisplay(opposing)}:{' '}
@@ -59,7 +81,7 @@ export default function RevealPhase({ code, room, round, onError, busy, setBusy 
             <span className="text-sm text-neutral-500"> — لم يُراهن</span>
           )}
         </p>
-      </section>
+      </motion.section>
 
       <Button onClick={handleContinue} disabled={busy}>
         الجولة التالية

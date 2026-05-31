@@ -1,9 +1,8 @@
-import { motion } from 'framer-motion'
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { motion, useMotionValue, useTransform } from 'framer-motion'
+import { useCallback, useEffect, useRef } from 'react'
+import { getPlayerColor } from '../lib/playerColors'
 import { bandStyles } from '../lib/scoring'
 import { ScoreLegend, SpectrumAxis, TargetBands } from './spectrumShared'
-
-const KNOB_SIZE = 32
 
 function pointerToValue(clientX, trackEl) {
   const rect = trackEl.getBoundingClientRect()
@@ -11,28 +10,85 @@ function pointerToValue(clientX, trackEl) {
   return Math.max(0, Math.min(100, Math.round((fromRight / rect.width) * 100)))
 }
 
+function HairpinStem({ pin, border }) {
+  return (
+    <div className="relative h-full w-full">
+      <div
+        className={`absolute left-1/2 top-0 h-2.5 w-2.5 -translate-x-1/2 rounded-t-full border-2 border-b-0 ${border}`}
+      />
+      <div className={`absolute bottom-0 left-1/2 top-2 w-1 -translate-x-1/2 rounded-full ${pin}`} />
+    </div>
+  )
+}
+
+function DragHairpin({ motionValue, color }) {
+  const pin = color?.pin ?? 'bg-violet-600'
+  const border = color?.border ?? 'border-violet-600'
+  const right = useTransform(motionValue, (v) => `${v}%`)
+  return (
+    <motion.div className="absolute bottom-0 top-0 w-[10px] -translate-x-1/2" style={{ right }}>
+      <HairpinStem pin={pin} border={border} />
+    </motion.div>
+  )
+}
+
+/** Vertical hairpin marker (| with curved top). */
+export function HairpinMarker({ value, color, animate = true }) {
+  const pin = color?.pin ?? 'bg-violet-600'
+  const border = color?.border ?? 'border-violet-600'
+
+  if (animate) {
+    return (
+      <motion.div
+        className="absolute bottom-0 top-0 w-[10px] -translate-x-1/2"
+        initial={false}
+        animate={{ right: `${value}%` }}
+        transition={{ type: 'spring', stiffness: 480, damping: 34, mass: 0.55 }}
+      >
+        <HairpinStem pin={pin} border={border} />
+      </motion.div>
+    )
+  }
+
+  return (
+    <div
+      className="absolute bottom-0 top-0 w-[10px] -translate-x-1/2"
+      style={{ right: `${value}%` }}
+    >
+      <HairpinStem pin={pin} border={border} />
+    </div>
+  )
+}
+
+/**
+ * Multi-player spectrum with hairpin markers.
+ * markers: [{ id, name, value, canDrag }]
+ */
 export default function SpectrumDial({
   left,
   right,
   targetCenter,
   showTarget,
-  dial = 50,
-  canDrag,
+  markers = [],
+  selfId,
   onDialChange,
 }) {
   const trackRef = useRef(null)
   const draggingRef = useRef(false)
   const lastWriteRef = useRef(0)
-  const [localValue, setLocalValue] = useState(dial ?? 50)
-  const [displayValue, setDisplayValue] = useState(dial ?? 50)
+  const selfMarker = markers.find((m) => m.id === selfId)
+  const canDrag = Boolean(selfMarker?.canDrag)
+  const remoteValue = selfMarker?.value ?? 50
+
+  const dragX = useMotionValue(remoteValue)
 
   const bands = showTarget && targetCenter != null ? bandStyles(targetCenter) : []
 
   useEffect(() => {
-    if (draggingRef.current) return
-    setDisplayValue(dial ?? 50)
-    setLocalValue(dial ?? 50)
-  }, [dial])
+    if (!draggingRef.current) {
+      dragX.set(remoteValue)
+    }
+  }, [remoteValue, dragX])
 
   const throttledWrite = useCallback(
     (value) => {
@@ -44,67 +100,76 @@ export default function SpectrumDial({
     [onDialChange],
   )
 
+  const applyPointer = (clientX, finalWrite = false) => {
+    if (!canDrag || !trackRef.current) return
+    const v = pointerToValue(clientX, trackRef.current)
+    dragX.set(v)
+    if (finalWrite) onDialChange?.(v)
+    else throttledWrite(v)
+  }
+
   const handlePointerDown = (e) => {
     if (!canDrag || !trackRef.current) return
     draggingRef.current = true
     trackRef.current.setPointerCapture(e.pointerId)
-    const v = pointerToValue(e.clientX, trackRef.current)
-    setLocalValue(v)
-    setDisplayValue(v)
-    throttledWrite(v)
+    applyPointer(e.clientX)
   }
 
   const handlePointerMove = (e) => {
-    if (!draggingRef.current || !trackRef.current) return
-    const v = pointerToValue(e.clientX, trackRef.current)
-    setLocalValue(v)
-    setDisplayValue(v)
-    throttledWrite(v)
+    if (!draggingRef.current) return
+    applyPointer(e.clientX)
   }
 
   const handlePointerUp = (e) => {
     if (!draggingRef.current || !trackRef.current) return
     draggingRef.current = false
     trackRef.current.releasePointerCapture(e.pointerId)
-    const v = pointerToValue(e.clientX, trackRef.current)
-    setLocalValue(v)
-    setDisplayValue(v)
-    onDialChange?.(v)
+    applyPointer(e.clientX, true)
   }
-
-  const knobRight = `calc(${canDrag ? localValue : displayValue}% - ${KNOB_SIZE / 2}px)`
 
   return (
     <SpectrumAxis left={left} right={right}>
       <div
         ref={trackRef}
-        className={`relative h-14 ${canDrag ? 'cursor-grab active:cursor-grabbing' : ''}`}
+        className={`relative h-16 ${canDrag ? 'cursor-grab touch-none active:cursor-grabbing' : ''}`}
         onPointerDown={handlePointerDown}
         onPointerMove={handlePointerMove}
         onPointerUp={handlePointerUp}
         onPointerCancel={handlePointerUp}
       >
-        <div className="absolute inset-0 overflow-hidden rounded-full border border-neutral-200 bg-white shadow-inner">
+        <div className="absolute inset-x-0 bottom-0 top-4 overflow-hidden rounded-full border border-neutral-200 bg-white shadow-inner">
           <TargetBands bands={bands} />
         </div>
 
-        <motion.div
-          className="absolute top-1/2 z-10 -translate-y-1/2 rounded-full border-4 border-violet-600 bg-white shadow-md"
-          style={{
-            width: KNOB_SIZE,
-            height: KNOB_SIZE,
-            right: knobRight,
-          }}
-          animate={
-            canDrag
-              ? undefined
-              : {
-                  right: `calc(${displayValue}% - ${KNOB_SIZE / 2}px)`,
-                }
-          }
-          transition={{ type: 'spring', stiffness: 420, damping: 32, mass: 0.6 }}
-        />
+        <div className="pointer-events-none absolute inset-x-0 bottom-0 top-4">
+          {markers.map((m) =>
+            m.id === selfId && canDrag ? (
+              <DragHairpin key={m.id} motionValue={dragX} color={getPlayerColor(m.id)} />
+            ) : (
+              <HairpinMarker
+                key={m.id}
+                value={m.value}
+                color={getPlayerColor(m.id)}
+                animate
+              />
+            ),
+          )}
+        </div>
       </div>
+
+      {markers.length > 0 && (
+        <div className="flex flex-wrap justify-center gap-x-4 gap-y-1">
+          {markers.map((m) => {
+            const c = getPlayerColor(m.id)
+            return (
+              <span key={m.id} className={`text-sm font-semibold ${c.text}`}>
+                {m.name}
+                {m.id === selfId ? ' (أنت)' : ''}
+              </span>
+            )
+          })}
+        </div>
+      )}
 
       {showTarget && bands.length > 0 && <ScoreLegend />}
     </SpectrumAxis>

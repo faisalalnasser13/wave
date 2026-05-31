@@ -1,8 +1,15 @@
 import { useEffect, useRef, useState } from 'react'
-import { beginGuessing, finalizeGuess, skipClueToNextTeam } from '../lib/game'
+import {
+  beginGuessing,
+  finalizeGuessOnTimeout,
+  shouldRunHostTimers,
+  skipClueToNextTeam,
+} from '../lib/game'
 
 export function useCountdown(phaseEndsAt) {
   const [remainingMs, setRemainingMs] = useState(0)
+  const endsAtRef = useRef(phaseEndsAt)
+  endsAtRef.current = phaseEndsAt
 
   useEffect(() => {
     if (!phaseEndsAt) {
@@ -10,13 +17,16 @@ export function useCountdown(phaseEndsAt) {
       return undefined
     }
 
+    let frame = 0
     const tick = () => {
-      setRemainingMs(Math.max(0, phaseEndsAt - Date.now()))
+      const end = endsAtRef.current
+      if (!end) return
+      setRemainingMs(Math.max(0, end - Date.now()))
+      frame = requestAnimationFrame(tick)
     }
 
-    tick()
-    const id = setInterval(tick, 250)
-    return () => clearInterval(id)
+    frame = requestAnimationFrame(tick)
+    return () => cancelAnimationFrame(frame)
   }, [phaseEndsAt])
 
   return {
@@ -26,18 +36,19 @@ export function useCountdown(phaseEndsAt) {
   }
 }
 
-export function useHostCluePhase(code, room, isHost) {
+export function useHostCluePhase(code, room, userId) {
   const roomRef = useRef(room)
   const advancingRef = useRef(false)
 
   roomRef.current = room
+  const runHost = room && userId ? shouldRunHostTimers(room, userId) : false
 
   useEffect(() => {
     advancingRef.current = false
   }, [room?.round?.phase, room?.round?.spectrumIndex, room?.round?.clueFinished])
 
   useEffect(() => {
-    if (!isHost) return undefined
+    if (!runHost) return undefined
 
     const id = setInterval(async () => {
       const current = roomRef.current
@@ -71,21 +82,22 @@ export function useHostCluePhase(code, room, isHost) {
     }, 500)
 
     return () => clearInterval(id)
-  }, [isHost, code])
+  }, [runHost, code])
 }
 
-export function useHostGuessingPhase(code, room, isHost) {
+export function useHostGuessingPhase(code, room, userId) {
   const roomRef = useRef(room)
   const advancingRef = useRef(false)
 
   roomRef.current = room
+  const runHost = room && userId ? shouldRunHostTimers(room, userId) : false
 
   useEffect(() => {
     advancingRef.current = false
-  }, [room?.round?.phase, room?.round?.submitRequested, room?.round?.phaseEndsAt])
+  }, [room?.round?.phase, room?.round?.phaseEndsAt, room?.round?.guess])
 
   useEffect(() => {
-    if (!isHost) return undefined
+    if (!runHost) return undefined
 
     const id = setInterval(async () => {
       const current = roomRef.current
@@ -94,20 +106,10 @@ export function useHostGuessingPhase(code, room, isHost) {
 
       const now = Date.now()
 
-      if (round.submitRequested) {
+      if (round.phaseEndsAt && now >= round.phaseEndsAt && round.guess == null) {
         advancingRef.current = true
         try {
-          await finalizeGuess(code, current)
-        } catch {
-          advancingRef.current = false
-        }
-        return
-      }
-
-      if (round.phaseEndsAt && now >= round.phaseEndsAt) {
-        advancingRef.current = true
-        try {
-          await finalizeGuess(code, current)
+          await finalizeGuessOnTimeout(code, current)
         } catch {
           advancingRef.current = false
         }
@@ -115,5 +117,5 @@ export function useHostGuessingPhase(code, room, isHost) {
     }, 500)
 
     return () => clearInterval(id)
-  }, [isHost, code])
+  }, [runHost, code])
 }

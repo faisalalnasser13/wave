@@ -1,22 +1,14 @@
 import { motion } from 'framer-motion'
+import { getPlayerColor } from '../lib/playerColors'
 import { bandStyles } from '../lib/scoring'
+import { HairpinMarker } from './SpectrumDial'
 import { ScoreLegend, SpectrumAxis, TargetBands } from './spectrumShared'
 
-const MARKER_SIZE = 28
-
-export function GuessMarker({ value, label }) {
+export function GuessMarker({ value, guesserId, animate = false }) {
+  const color = guesserId ? getPlayerColor(guesserId) : getPlayerColor('locked')
   return (
-    <div
-      className="absolute top-1/2 z-20 flex -translate-y-1/2 flex-col items-center"
-      style={{ right: `calc(${value}% - ${MARKER_SIZE / 2}px)` }}
-    >
-      {label && (
-        <span className="mb-1 whitespace-nowrap text-xs font-semibold text-violet-700">{label}</span>
-      )}
-      <div
-        className="rounded-full border-4 border-violet-600 bg-white shadow-md"
-        style={{ width: MARKER_SIZE, height: MARKER_SIZE }}
-      />
+    <div className="pointer-events-none absolute inset-0">
+      <HairpinMarker value={value} color={color} animate={animate} />
     </div>
   )
 }
@@ -26,6 +18,7 @@ export default function SpectrumRevealBar({
   left,
   right,
   guess,
+  guesserId,
   targetCenter,
   showTarget = false,
   animateTarget = false,
@@ -34,23 +27,42 @@ export default function SpectrumRevealBar({
 
   return (
     <SpectrumAxis left={left} right={right}>
-      <div className="relative h-14">
-        <div className="absolute inset-0 overflow-hidden rounded-full border border-neutral-200 bg-white shadow-inner">
-          {animateTarget ? (
+      <div className="relative h-16">
+        <div className="absolute inset-x-0 bottom-0 top-4 overflow-hidden rounded-full border border-neutral-200 bg-white shadow-inner">
+          {guess != null && (
             <motion.div
               className="absolute inset-0"
-              initial={{ opacity: 0 }}
+              initial={animateTarget ? { opacity: 0 } : false}
               animate={{ opacity: 1 }}
-              transition={{ duration: 0.45, ease: 'easeOut' }}
+              transition={{ duration: 0.35, ease: 'easeOut' }}
             >
-              <TargetBands bands={bands} />
+              <div className="absolute inset-0">
+                <GuessMarker value={guess} guesserId={guesserId} />
+              </div>
             </motion.div>
-          ) : (
-            <TargetBands bands={bands} />
           )}
+
+          {showTarget &&
+            (animateTarget ? (
+              <motion.div
+                className="absolute inset-0"
+                initial={{ opacity: 0, scaleX: 0.15 }}
+                animate={{ opacity: 1, scaleX: 1 }}
+                transition={{ delay: 0.45, duration: 0.55, ease: [0.22, 1, 0.36, 1] }}
+                style={{ transformOrigin: `${100 - (targetCenter ?? 50)}% center` }}
+              >
+                <TargetBands bands={bands} />
+              </motion.div>
+            ) : (
+              <TargetBands bands={bands} />
+            ))}
         </div>
 
-        {guess != null && <GuessMarker value={guess} label={showTarget ? null : 'التخمين'} />}
+        {!animateTarget && guess != null && (
+          <div className="absolute inset-x-0 bottom-0 top-4">
+            <GuessMarker value={guess} guesserId={guesserId} />
+          </div>
+        )}
       </div>
 
       {showTarget && <ScoreLegend />}

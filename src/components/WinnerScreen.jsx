@@ -1,25 +1,25 @@
-import { Button, PageShell } from './ui'
-import { getScores, resetToLobby, teamDisplay } from '../lib/game'
+import HostMenuBar from './HostMenuBar'
+import { PageShell } from './ui'
+import { getScores, teamDisplay } from '../lib/game'
 import { SCORING } from '../lib/scoring'
 
-export default function WinnerScreen({ code, room, userId, isHost, onError, busy, setBusy }) {
+export default function WinnerScreen({ code, room, userId, isHost, onError }) {
   const scores = getScores(room)
   const winner = room.winner
 
-  async function handleNewGame() {
-    if (!isHost) return
-    setBusy(true)
-    try {
-      await resetToLobby(code, userId, room)
-    } catch (err) {
-      onError(err.message)
-    } finally {
-      setBusy(false)
-    }
-  }
-
   return (
     <PageShell title="موجة" subtitle={`رمز الغرفة: ${code}`}>
+      {isHost && (
+        <HostMenuBar
+          code={code}
+          room={room}
+          userId={userId}
+          onError={onError}
+          endLabel="لعبة جديدة"
+          confirmMessage="العودة للردهة واختيار الفرق من جديد؟"
+        />
+      )}
+
       <section className="rounded-xl bg-gradient-to-b from-violet-100 to-violet-50 px-6 py-10 text-center">
         <p className="text-sm font-medium text-violet-700">انتهت اللعبة!</p>
         <p className="mt-3 text-3xl font-bold text-violet-900">فاز {teamDisplay(winner)}</p>
@@ -47,12 +47,8 @@ export default function WinnerScreen({ code, room, userId, isHost, onError, busy
         </div>
       </div>
 
-      {isHost ? (
-        <Button onClick={handleNewGame} disabled={busy}>
-          لعبة جديدة
-        </Button>
-      ) : (
-        <p className="text-center text-sm text-neutral-500">بانتظار المضيف لبدء لعبة جديدة…</p>
+      {!isHost && (
+        <p className="text-center text-sm text-neutral-500">بانتظار المضيف للعودة للردهة…</p>
       )}
     </PageShell>
   )
