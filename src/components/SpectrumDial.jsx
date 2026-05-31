@@ -1,8 +1,10 @@
 import { motion, useMotionValue, useTransform } from 'framer-motion'
-import { useCallback, useEffect, useRef } from 'react'
+import { memo, useCallback, useEffect, useRef } from 'react'
 import { getPlayerColor } from '../lib/playerColors'
 import { bandStyles } from '../lib/scoring'
 import { ScoreLegend, SpectrumAxis, TargetBands } from './spectrumShared'
+
+const SYNC_MS = 50
 
 function pointerToValue(clientX, trackEl) {
   const rect = trackEl.getBoundingClientRect()
@@ -26,14 +28,17 @@ function DragHairpin({ motionValue, color }) {
   const border = color?.border ?? 'border-violet-600'
   const right = useTransform(motionValue, (v) => `${v}%`)
   return (
-    <motion.div className="absolute bottom-0 top-0 w-[10px] -translate-x-1/2" style={{ right }}>
+    <motion.div
+      className="absolute bottom-0 top-0 w-[10px] -translate-x-1/2 will-change-[right]"
+      style={{ right }}
+    >
       <HairpinStem pin={pin} border={border} />
     </motion.div>
   )
 }
 
-/** Vertical hairpin marker (| with curved top). */
-export function HairpinMarker({ value, color, animate = true }) {
+/** Used on reveal screen — optional spring for one-shot placement. */
+export function HairpinMarker({ value, color, animate = false }) {
   const pin = color?.pin ?? 'bg-violet-600'
   const border = color?.border ?? 'border-violet-600'
 
@@ -60,11 +65,25 @@ export function HairpinMarker({ value, color, animate = true }) {
   )
 }
 
+/** Remote markers during guessing: short CSS slide — no spring. */
+const RemoteHairpin = memo(function RemoteHairpin({ value, color }) {
+  const pin = color?.pin ?? 'bg-violet-600'
+  const border = color?.border ?? 'border-violet-600'
+  return (
+    <div
+      className="absolute bottom-0 top-0 w-[10px] -translate-x-1/2 will-change-[right]"
+      style={{ right: `${value}%`, transition: 'right 70ms linear' }}
+    >
+      <HairpinStem pin={pin} border={border} />
+    </div>
+  )
+})
+
 /**
  * Multi-player spectrum with hairpin markers.
  * markers: [{ id, name, value, canDrag }]
  */
-export default function SpectrumDial({
+function SpectrumDial({
   left,
   right,
   targetCenter,
@@ -76,6 +95,8 @@ export default function SpectrumDial({
   const trackRef = useRef(null)
   const draggingRef = useRef(false)
   const lastWriteRef = useRef(0)
+  const pendingWriteRef = useRef(null)
+  const writeFrameRef = useRef(null)
   const selfMarker = markers.find((m) => m.id === selfId)
   const canDrag = Boolean(selfMarker?.canDrag)
   const remoteValue = selfMarker?.value ?? 50
@@ -90,22 +111,46 @@ export default function SpectrumDial({
     }
   }, [remoteValue, dragX])
 
-  const throttledWrite = useCallback(
+  const flushWrite = useCallback(() => {
+    writeFrameRef.current = null
+    const value = pendingWriteRef.current
+    if (value == null) return
+    const now = Date.now()
+    if (now - lastWriteRef.current < SYNC_MS) return
+    lastWriteRef.current = now
+    pendingWriteRef.current = null
+    onDialChange?.(value)
+  }, [onDialChange])
+
+  const scheduleWrite = useCallback(
     (value) => {
-      const now = Date.now()
-      if (now - lastWriteRef.current < 100) return
-      lastWriteRef.current = now
-      onDialChange?.(value)
+      pendingWriteRef.current = value
+      if (writeFrameRef.current != null) return
+      writeFrameRef.current = requestAnimationFrame(flushWrite)
     },
-    [onDialChange],
+    [flushWrite],
+  )
+
+  useEffect(
+    () => () => {
+      if (writeFrameRef.current != null) {
+        cancelAnimationFrame(writeFrameRef.current)
+      }
+    },
+    [],
   )
 
   const applyPointer = (clientX, finalWrite = false) => {
     if (!canDrag || !trackRef.current) return
     const v = pointerToValue(clientX, trackRef.current)
     dragX.set(v)
-    if (finalWrite) onDialChange?.(v)
-    else throttledWrite(v)
+    if (finalWrite) {
+      pendingWriteRef.current = null
+      lastWriteRef.current = Date.now()
+      onDialChange?.(v)
+    } else {
+      scheduleWrite(v)
+    }
   }
 
   const handlePointerDown = (e) => {
@@ -146,12 +191,7 @@ export default function SpectrumDial({
             m.id === selfId && canDrag ? (
               <DragHairpin key={m.id} motionValue={dragX} color={getPlayerColor(m.id)} />
             ) : (
-              <HairpinMarker
-                key={m.id}
-                value={m.value}
-                color={getPlayerColor(m.id)}
-                animate
-              />
+              <RemoteHairpin key={m.id} value={m.value} color={getPlayerColor(m.id)} />
             ),
           )}
         </div>
@@ -175,3 +215,5 @@ export default function SpectrumDial({
     </SpectrumAxis>
   )
 }
+
+export default memo(SpectrumDial)

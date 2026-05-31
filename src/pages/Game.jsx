@@ -8,13 +8,21 @@ import SpectrumBar from '../components/SpectrumBar'
 import WinnerScreen from '../components/WinnerScreen'
 import Scoreboard from '../components/Scoreboard'
 import HostMenuBar from '../components/HostMenuBar'
+import TeamSwitcher from '../components/TeamSwitcher'
 import PhaseStatusBar from '../components/PhaseStatusBar'
 import { Button, PageShell } from '../components/ui'
 import { useAuth } from '../hooks/useAuth'
 import { useHostCluePhase, useHostGuessingPhase } from '../hooks/usePhaseTimer'
 import { useBettingAdvance } from '../hooks/useBettingRevealAdvance'
 import { useRoomPresence } from '../hooks/useRoomPresence'
-import { getScores, submitClue, subscribeToRoom, swapCaptainSpectrum } from '../lib/game'
+import {
+  ensureTeamNames,
+  getScores,
+  getTargetScore,
+  submitClue,
+  subscribeToRoom,
+  swapCaptainSpectrum,
+} from '../lib/game'
 import { isValidRoomCode, normalizeRoomCode } from '../lib/roomCode'
 
 export default function Game() {
@@ -73,6 +81,7 @@ export default function Game() {
   }, [roomLoaded, room, me, code, navigate])
 
   const scores = getScores(room)
+  const targetScore = getTargetScore(room)
   const isHost = me?.isHost === true
   const isCaptain = round?.captainId === user.uid
   const inCluePhase = round?.phase === 'clue'
@@ -86,6 +95,12 @@ export default function Game() {
   useHostCluePhase(code, room, user.uid)
   useHostGuessingPhase(code, room, user.uid)
   useBettingAdvance(code, room)
+
+  useEffect(() => {
+    if (!room || !isHost) return
+    if (room.status !== 'playing' && room.status !== 'finished') return
+    ensureTeamNames(code, user.uid, room).catch(() => {})
+  }, [room, isHost, code, user.uid])
 
   async function handleSwapSpectrum() {
     if (!canSwapSpectrum) return
@@ -173,9 +188,15 @@ export default function Game() {
         </p>
       )}
 
-      <PhaseStatusBar round={round} room={room} players={players} userId={user.uid} />
+      {!inRevealPhase && (
+        <PhaseStatusBar round={round} room={room} players={players} userId={user.uid} />
+      )}
 
-      {!inRevealPhase && <Scoreboard scores={scores} />}
+      {!inRevealPhase && (
+        <Scoreboard scores={scores} targetScore={targetScore} teamNames={room.teamNames} />
+      )}
+
+      <TeamSwitcher code={code} userId={user.uid} team={me.team} room={room} compact />
 
       {inCluePhase && (
         <>

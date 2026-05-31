@@ -1,13 +1,13 @@
 import { motion } from 'framer-motion'
 import SpectrumRevealBar from './SpectrumRevealBar'
 import Scoreboard from './Scoreboard'
-import PhaseStatusBar from './PhaseStatusBar'
 import { Button } from './ui'
-import { getOpposingTeam, getScores, requestNextRound, teamDisplay } from '../lib/game'
+import { getOpposingTeam, getScores, getTargetScore, requestNextRound, teamDisplay } from '../lib/game'
 import { getPlayerColor } from '../lib/playerColors'
 
 export default function RevealPhase({ code, room, round, players, userId, onError, busy, setBusy }) {
   const scores = getScores(room)
+  const targetScore = getTargetScore(room)
   const activeTeam = round.activeTeam
   const opposing = getOpposingTeam(room)
   const bandPoints = round.bandPoints ?? round.lastPoints ?? 0
@@ -27,8 +27,7 @@ export default function RevealPhase({ code, room, round, players, userId, onErro
 
   return (
     <>
-      <PhaseStatusBar round={round} room={room} players={players} userId={userId} />
-      <Scoreboard scores={scores} large />
+      <Scoreboard scores={scores} targetScore={targetScore} teamNames={room.teamNames} large />
 
       <motion.section
         className="rounded-xl bg-violet-50 px-4 py-4 text-center"
@@ -37,6 +36,7 @@ export default function RevealPhase({ code, room, round, players, userId, onErro
         transition={{ duration: 0.35 }}
       >
         <p className="text-xl font-bold text-violet-900">كشف الهدف!</p>
+        <p className="mt-1 text-sm text-violet-800">راجع النقاط ثم اضغط «الجولة التالية»</p>
       </motion.section>
 
       <section className="flex flex-col gap-4 rounded-xl border border-neutral-200 bg-white p-4">
@@ -60,17 +60,20 @@ export default function RevealPhase({ code, room, round, players, userId, onErro
       >
         <h3 className="font-semibold text-neutral-800">نقاط هذه الجولة</h3>
         <p>
-          {teamDisplay(activeTeam)}:{' '}
+          {teamDisplay(activeTeam, room)}:{' '}
           <span className="font-bold text-violet-700">{bandPoints}</span> (التخمين)
           {guesser && (
             <span className={`text-sm ${getPlayerColor(guesser.id).text}`}> — {guesser.name}</span>
           )}
-          {!guesser && round.guess != null && (
+          {!guesser && round.guess != null && round.lastPoints === 0 && !round.clue?.trim() && (
+            <span className="text-sm text-neutral-500"> — بدون تلميح</span>
+          )}
+          {!guesser && round.guess != null && !(round.lastPoints === 0 && !round.clue?.trim()) && (
             <span className="text-sm text-neutral-500"> — انتهى الوقت</span>
           )}
         </p>
         <p>
-          {teamDisplay(opposing)}:{' '}
+          {teamDisplay(opposing, room)}:{' '}
           <span className="font-bold text-violet-700">{betPoints}</span> (الرهان)
           {round.bet?.direction ? (
             <span className="text-sm text-neutral-500">

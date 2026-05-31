@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
 import {
   beginGuessing,
+  finalizeClueOnTimeout,
   finalizeGuessOnTimeout,
   shouldRunHostTimers,
-  skipClueToNextTeam,
 } from '../lib/game'
 
 export function useCountdown(phaseEndsAt) {
@@ -73,7 +73,7 @@ export function useHostCluePhase(code, room, userId) {
           if (round.clue?.trim()) {
             await beginGuessing(code, current)
           } else {
-            await skipClueToNextTeam(code, current)
+            await finalizeClueOnTimeout(code, current)
           }
         } catch {
           advancingRef.current = false

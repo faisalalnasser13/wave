@@ -18,7 +18,7 @@ export function getPhaseStatus(round, room, players, userId) {
       else if (clueDone) instruction = 'شاهد التلميح — يبدأ التخمين قريباً'
       return {
         phaseLabel: 'مرحلة التلميح',
-        turnLabel: `دور ${teamDisplay(activeTeam)} — القائد: ${captain?.name ?? '—'}`,
+        turnLabel: `دور ${teamDisplay(activeTeam, room)} — القائد: ${captain?.name ?? '—'}`,
         instruction,
         timerLabel: 'الوقت المتبقي للتلميح',
         tone: 'violet',
@@ -33,7 +33,7 @@ export function getPhaseStatus(round, room, players, userId) {
       else if (me?.team === opposing) instruction = 'استعد للرهان بعد التخمين'
       return {
         phaseLabel: 'مرحلة التخمين',
-        turnLabel: `دور ${teamDisplay(activeTeam)}`,
+        turnLabel: `دور ${teamDisplay(activeTeam, room)}`,
         instruction,
         timerLabel: 'الوقت المتبقي للتخمين',
         tone: 'violet',
@@ -47,7 +47,7 @@ export function getPhaseStatus(round, room, players, userId) {
       else if (onOpposing && betPlaced) instruction = 'تم الرهان — جاري الكشف…'
       return {
         phaseLabel: 'مرحلة الرهان',
-        turnLabel: `دور ${teamDisplay(opposing)} للرهان`,
+        turnLabel: `دور ${teamDisplay(opposing, room)} للرهان`,
         instruction,
         timerLabel: 'الوقت المتبقي للرهان',
         tone: 'amber',
@@ -56,7 +56,7 @@ export function getPhaseStatus(round, room, players, userId) {
     case 'reveal':
       return {
         phaseLabel: 'كشف النتيجة',
-        turnLabel: `انتهت جولة ${teamDisplay(activeTeam)}`,
+        turnLabel: `انتهت جولة ${teamDisplay(activeTeam, room)}`,
         instruction: 'راجع النقاط ثم اضغط «الجولة التالية»',
         timerLabel: null,
         tone: 'violet',

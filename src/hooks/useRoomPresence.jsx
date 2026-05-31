@@ -1,7 +1,7 @@
 import { useEffect, useRef } from 'react'
-import { reconcileRoom, registerPlayerPresence } from '../lib/game'
+import { reconcileRoom, registerPlayerPresence, touchPlayerPresence } from '../lib/game'
 
-/** Remove player on disconnect; reconcile stale roles when roster changes. */
+/** Graceful presence: survive brief mobile background disconnects. */
 export function useRoomPresence(code, userId, room) {
   const reconcileTimer = useRef(null)
   const lastPlayerKey = useRef('')
@@ -10,6 +10,37 @@ export function useRoomPresence(code, userId, room) {
     if (!code || !userId || !room?.players?.[userId]) return undefined
     registerPlayerPresence(code, userId)
     return undefined
+  }, [code, userId, room?.players?.[userId]])
+
+  useEffect(() => {
+    if (!code || !userId || !room?.players?.[userId]) return undefined
+
+    function onVisible() {
+      if (document.visibilityState === 'visible') {
+        registerPlayerPresence(code, userId)
+      }
+    }
+
+    document.addEventListener('visibilitychange', onVisible)
+    window.addEventListener('focus', onVisible)
+    return () => {
+      document.removeEventListener('visibilitychange', onVisible)
+      window.removeEventListener('focus', onVisible)
+    }
+  }, [code, userId, room?.players?.[userId]])
+
+  useEffect(() => {
+    if (!code || !userId || !room?.players?.[userId]) return undefined
+    if (document.visibilityState !== 'visible') return undefined
+
+    touchPlayerPresence(code, userId)
+    const id = setInterval(() => {
+      if (document.visibilityState === 'visible') {
+        touchPlayerPresence(code, userId)
+      }
+    }, 45_000)
+
+    return () => clearInterval(id)
   }, [code, userId, room?.players?.[userId]])
 
   useEffect(() => {

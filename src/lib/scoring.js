@@ -13,7 +13,23 @@ export const TARGET_SEGMENT_POINTS = [1, 2, 3, 4, 3, 2, 1]
 
 export const SCORING = {
   oppositeBetPoints: 1,
-  targetScore: 10,
+}
+
+export const DEFAULT_TARGET_SCORE = 10
+
+export function normalizeTargetScore(n) {
+  const v = Number(n)
+  if (Number.isNaN(v)) return DEFAULT_TARGET_SCORE
+  return Math.min(50, Math.max(3, Math.round(v)))
+}
+
+export function getWinner(scores, targetScore = DEFAULT_TARGET_SCORE) {
+  const goal = normalizeTargetScore(targetScore)
+  const a = scores?.a ?? 0
+  const b = scores?.b ?? 0
+  if (a >= goal) return 'a'
+  if (b >= goal) return 'b'
+  return null
 }
 
 function segmentWidth() {
@@ -25,14 +41,6 @@ function maxDistanceForPoints(points) {
   const sw = segmentWidth()
   const multipliers = { 4: 1, 3: 3, 2: 5, 1: 7 }
   return (multipliers[points] * sw) / 2
-}
-
-export function getWinner(scores) {
-  const a = scores?.a ?? 0
-  const b = scores?.b ?? 0
-  if (a >= SCORING.targetScore) return 'a'
-  if (b >= SCORING.targetScore) return 'b'
-  return null
 }
 
 /** Seven equal-width band rectangles for rendering. */
