@@ -1,8 +1,10 @@
+import { useEffect } from 'react'
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom'
 import { AuthProvider, useAuth } from './hooks/useAuth'
 import Home from './pages/Home'
 import Game from './pages/Game'
 import Lobby from './pages/Lobby'
+import { BUILD_INFO } from './buildInfo'
 
 function AppRoutes() {
   const { authReady, error } = useAuth()
@@ -34,6 +36,10 @@ function AppRoutes() {
 }
 
 export default function App() {
+  useEffect(() => {
+    console.info('[موجة] client version', BUILD_INFO)
+  }, [])
+
   return (
     <AuthProvider>
       <BrowserRouter>

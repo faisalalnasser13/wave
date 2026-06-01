@@ -8,15 +8,16 @@ import SpectrumBar from '../components/SpectrumBar'
 import WinnerScreen from '../components/WinnerScreen'
 import Scoreboard from '../components/Scoreboard'
 import HostMenuBar from '../components/HostMenuBar'
-import TeamSwitcher from '../components/TeamSwitcher'
 import PhaseStatusBar from '../components/PhaseStatusBar'
+import VersionNotice from '../components/VersionNotice'
 import { Button, PageShell } from '../components/ui'
 import { useAuth } from '../hooks/useAuth'
 import { useHostCluePhase, useHostGuessingPhase } from '../hooks/usePhaseTimer'
-import { useBettingAdvance } from '../hooks/useBettingRevealAdvance'
+import { useBettingAdvance, useRevealAdvance } from '../hooks/useBettingRevealAdvance'
 import { useRoomPresence } from '../hooks/useRoomPresence'
+import { useVersionCheck } from '../hooks/useVersionCheck'
 import {
-  ensureTeamNames,
+  getRoundSpectrum,
   getScores,
   getTargetScore,
   submitClue,
@@ -94,13 +95,14 @@ export default function Game() {
   useRoomPresence(code, user.uid, room)
   useHostCluePhase(code, room, user.uid)
   useHostGuessingPhase(code, room, user.uid)
-  useBettingAdvance(code, room)
+  useBettingAdvance(code, room, user.uid)
+  useRevealAdvance(code, room, user.uid)
+  const versionState = useVersionCheck(room)
 
-  useEffect(() => {
-    if (!room || !isHost) return
-    if (room.status !== 'playing' && room.status !== 'finished') return
-    ensureTeamNames(code, user.uid, room).catch(() => {})
-  }, [room, isHost, code, user.uid])
+  const spectrum = round ? getRoundSpectrum(round) : null
+  const roundKey = round
+    ? `${round.roundSeq ?? 0}-${round.phase}-${round.spectrumIndex ?? 0}`
+    : 'idle'
 
   async function handleSwapSpectrum() {
     if (!canSwapSpectrum) return
@@ -128,7 +130,7 @@ export default function Game() {
     }
   }
 
-  if (!roomLoaded || !me || (room?.status === 'playing' && !me.team)) {
+  if (!roomLoaded) {
     return (
       <PageShell title="موجة" subtitle={`رمز الغرفة: ${code}`}>
         <p className="text-center text-neutral-500">جاري التحميل...</p>
@@ -145,6 +147,14 @@ export default function Game() {
         <Button variant="secondary" onClick={() => navigate('/')}>
           العودة للرئيسية
         </Button>
+      </PageShell>
+    )
+  }
+
+  if (!me || (room.status === 'playing' && !me.team)) {
+    return (
+      <PageShell title="موجة" subtitle={`رمز الغرفة: ${code}`}>
+        <p className="text-center text-neutral-500">جاري التحميل...</p>
       </PageShell>
     )
   }
@@ -178,6 +188,8 @@ export default function Game() {
 
   return (
     <PageShell title="موجة" subtitle={`رمز الغرفة: ${code}`}>
+      <VersionNotice versionState={versionState} />
+
       {isHost && (
         <HostMenuBar code={code} room={room} userId={user.uid} onError={setError} />
       )}
@@ -196,15 +208,13 @@ export default function Game() {
         <Scoreboard scores={scores} targetScore={targetScore} teamNames={room.teamNames} />
       )}
 
-      <TeamSwitcher code={code} userId={user.uid} team={me.team} room={room} compact />
-
       {inCluePhase && (
-        <>
+        <div key={roundKey} className="flex flex-col gap-4">
           <ClueDisplay clue={round.clue} visible={clueSubmitted} />
           <section className="flex flex-col gap-4 rounded-xl border border-neutral-200 bg-white p-4">
             <SpectrumBar
-              left={round.left}
-              right={round.right}
+              left={spectrum.left}
+              right={spectrum.right}
               targetCenter={round.targetCenter}
               showTarget={isCaptain}
             />
@@ -221,13 +231,15 @@ export default function Game() {
           {isCaptain && !clueSubmitted && (
             <CaptainClueInput onSubmit={handleClueSubmit} busy={busy} />
           )}
-        </>
+        </div>
       )}
 
       {inGuessingPhase && (
         <GuessingPhase
+          key={roundKey}
           code={code}
           round={round}
+          spectrum={spectrum}
           room={room}
           players={players}
           userId={user.uid}
@@ -236,14 +248,24 @@ export default function Game() {
       )}
 
       {inBettingPhase && (
-        <BettingPhase code={code} round={round} room={room} me={me} onError={setError} />
+        <BettingPhase
+          key={roundKey}
+          code={code}
+          round={round}
+          spectrum={spectrum}
+          room={room}
+          me={me}
+          onError={setError}
+        />
       )}
 
       {inRevealPhase && (
         <RevealPhase
+          key={roundKey}
           code={code}
           room={room}
           round={round}
+          spectrum={spectrum}
           players={players}
           userId={user.uid}
           onError={setError}

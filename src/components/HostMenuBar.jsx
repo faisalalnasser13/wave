@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { resetToLobby } from '../lib/game'
 import { Button } from './ui'
+import { BUILD_INFO } from '../buildInfo'
 
 export default function HostMenuBar({
   code,
@@ -49,13 +50,23 @@ export default function HostMenuBar({
       {open && (
         <div className="border-t border-violet-200 p-3">
           {!confirming ? (
-            <button
-              type="button"
-              className="min-h-12 w-full rounded-lg px-3 text-right text-base font-medium text-red-700 transition hover:bg-red-50"
-              onClick={() => setConfirming(true)}
-            >
-              {endLabel}
-            </button>
+            <div className="flex flex-col gap-3">
+              <button
+                type="button"
+                className="min-h-12 w-full rounded-lg px-3 text-right text-base font-medium text-red-700 transition hover:bg-red-50"
+                onClick={() => setConfirming(true)}
+              >
+                {endLabel}
+              </button>
+              <div className="rounded-lg bg-white/70 p-3 text-xs text-neutral-600" dir="ltr">
+                <p>client: {BUILD_INFO.version}</p>
+                {Object.entries(room.players ?? {}).map(([id, player]) => (
+                  <p key={id}>
+                    {player.name}: {player.clientVersion ?? 'unknown'}
+                  </p>
+                ))}
+              </div>
+            </div>
           ) : (
             <div className="flex flex-col gap-3">
               <p className="text-center text-sm text-neutral-700">{confirmMessage}</p>

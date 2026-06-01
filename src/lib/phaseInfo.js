@@ -27,10 +27,17 @@ export function getPhaseStatus(round, room, players, userId) {
     case 'guessing': {
       const eligible = players.filter((p) => p.team === activeTeam && p.id !== round.captainId)
       const canGuess = eligible.some((p) => p.id === userId) && round.guess == null
+      const submitter = players.find((p) => p.id === round.submitRequested)
       let instruction = 'تابع حركة المخمّنين…'
-      if (canGuess) instruction = 'اسحب دبوسك — أول «تأكيد» يُحتسب'
-      else if (me?.team === activeTeam) instruction = 'شجّع زملاءك!'
-      else if (me?.team === opposing) instruction = 'استعد للرهان بعد التخمين'
+      if (canGuess && submitter && submitter.id !== userId) {
+        instruction = `${submitter.name} يؤكد — يمكنك التأكيد أيضاً`
+      } else if (canGuess) {
+        instruction = 'اسحب دبوسك ثم «تأكيد» — أول تأكيد يُحتسب'
+      } else if (me?.team === activeTeam) {
+        instruction = 'انتظر تأكيد زملائك — يظهر الزر للمخمّنين'
+      } else if (me?.team === opposing) {
+        instruction = 'استعد للرهان بعد التخمين'
+      }
       return {
         phaseLabel: 'مرحلة التخمين',
         turnLabel: `دور ${teamDisplay(activeTeam, room)}`,

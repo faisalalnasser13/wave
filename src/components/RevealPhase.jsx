@@ -5,7 +5,17 @@ import { Button } from './ui'
 import { getOpposingTeam, getScores, getTargetScore, requestNextRound, teamDisplay } from '../lib/game'
 import { getPlayerColor } from '../lib/playerColors'
 
-export default function RevealPhase({ code, room, round, players, userId, onError, busy, setBusy }) {
+export default function RevealPhase({
+  code,
+  room,
+  round,
+  spectrum,
+  players,
+  userId,
+  onError,
+  busy,
+  setBusy,
+}) {
   const scores = getScores(room)
   const targetScore = getTargetScore(room)
   const activeTeam = round.activeTeam
@@ -42,8 +52,8 @@ export default function RevealPhase({ code, room, round, players, userId, onErro
       <section className="flex flex-col gap-4 rounded-xl border border-neutral-200 bg-white p-4">
         <h2 className="text-center text-lg font-semibold text-neutral-800">النتيجة</h2>
         <SpectrumRevealBar
-          left={round.left}
-          right={round.right}
+          left={spectrum.left}
+          right={spectrum.right}
           guess={round.guess}
           guesserId={round.guesserId}
           targetCenter={round.targetCenter}
@@ -86,8 +96,8 @@ export default function RevealPhase({ code, room, round, players, userId, onErro
         </p>
       </motion.section>
 
-      <Button onClick={handleContinue} disabled={busy}>
-        الجولة التالية
+      <Button onClick={handleContinue} disabled={busy || round.nextRequested}>
+        {busy || round.nextRequested ? 'جاري الانتقال…' : 'الجولة التالية'}
       </Button>
     </>
   )

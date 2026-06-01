@@ -4,7 +4,7 @@ import { getPlayerColor } from '../lib/playerColors'
 import { bandStyles } from '../lib/scoring'
 import { ScoreLegend, SpectrumAxis, TargetBands } from './spectrumShared'
 
-const SYNC_MS = 50
+const SYNC_MS = 35
 
 function pointerToValue(clientX, trackEl) {
   const rect = trackEl.getBoundingClientRect()
@@ -29,7 +29,7 @@ function DragHairpin({ motionValue, color }) {
   const right = useTransform(motionValue, (v) => `${v}%`)
   return (
     <motion.div
-      className="absolute bottom-0 top-0 w-[10px] -translate-x-1/2 will-change-[right]"
+      className="absolute bottom-0 top-0 w-[10px] translate-x-1/2 will-change-[right]"
       style={{ right }}
     >
       <HairpinStem pin={pin} border={border} />
@@ -45,7 +45,7 @@ export function HairpinMarker({ value, color, animate = false }) {
   if (animate) {
     return (
       <motion.div
-        className="absolute bottom-0 top-0 w-[10px] -translate-x-1/2"
+        className="absolute bottom-0 top-0 w-[10px] translate-x-1/2"
         initial={false}
         animate={{ right: `${value}%` }}
         transition={{ type: 'spring', stiffness: 480, damping: 34, mass: 0.55 }}
@@ -57,7 +57,7 @@ export function HairpinMarker({ value, color, animate = false }) {
 
   return (
     <div
-      className="absolute bottom-0 top-0 w-[10px] -translate-x-1/2"
+      className="absolute bottom-0 top-0 w-[10px] translate-x-1/2"
       style={{ right: `${value}%` }}
     >
       <HairpinStem pin={pin} border={border} />
@@ -71,7 +71,7 @@ const RemoteHairpin = memo(function RemoteHairpin({ value, color }) {
   const border = color?.border ?? 'border-violet-600'
   return (
     <div
-      className="absolute bottom-0 top-0 w-[10px] -translate-x-1/2 will-change-[right]"
+      className="absolute bottom-0 top-0 w-[10px] translate-x-1/2 will-change-[right]"
       style={{ right: `${value}%`, transition: 'right 70ms linear' }}
     >
       <HairpinStem pin={pin} border={border} />
@@ -182,7 +182,7 @@ function SpectrumDial({
         onPointerUp={handlePointerUp}
         onPointerCancel={handlePointerUp}
       >
-        <div className="absolute inset-x-0 bottom-0 top-4 overflow-hidden rounded-full border border-neutral-200 bg-white shadow-inner">
+        <div className="absolute inset-x-0 bottom-0 top-4 overflow-hidden rounded-full bg-white shadow-inner ring-1 ring-inset ring-neutral-200">
           <TargetBands bands={bands} />
         </div>
 

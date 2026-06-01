@@ -1,20 +1,24 @@
 import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Button, PageShell, TextInput } from '../components/ui'
+import VersionNotice from '../components/VersionNotice'
 import { useAuth } from '../hooks/useAuth'
+import { useVersionCheck } from '../hooks/useVersionCheck'
 import { createGame, joinGame } from '../lib/game'
 import { isValidRoomCode, normalizeRoomCode } from '../lib/roomCode'
 import { getSavedPlayerName, rememberPlayerName } from '../lib/playerName'
 
 export default function Home() {
-  const { user } = useAuth()
+  const { user, authReady } = useAuth()
   const navigate = useNavigate()
   const [name, setName] = useState(() => getSavedPlayerName())
   const [roomCode, setRoomCode] = useState('')
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState(null)
+  const versionState = useVersionCheck(null)
 
   async function handleCreate() {
+    if (!authReady || !user?.uid) return
     setError(null)
     setLoading(true)
     try {
@@ -30,6 +34,7 @@ export default function Home() {
 
   async function handleJoin(e) {
     e.preventDefault()
+    if (!authReady || !user?.uid) return
     setError(null)
     setLoading(true)
     try {
@@ -49,19 +54,21 @@ export default function Home() {
 
   return (
     <PageShell title="موجة" subtitle="لعبة جماعية بالعربي">
+      <VersionNotice versionState={versionState} />
+
       <section className="flex flex-col gap-4">
         <label className="flex flex-col gap-2">
           <span className="text-sm font-medium text-neutral-700">اسمك</span>
           <TextInput
             value={name}
             onChange={(e) => setName(e.target.value)}
-            placeholder="مثال: سارة"
+            placeholder="مثال: سعد بن صالح"
             maxLength={20}
             autoComplete="nickname"
           />
         </label>
 
-        <Button onClick={handleCreate} disabled={loading || !name.trim()}>
+        <Button onClick={handleCreate} disabled={loading || !authReady || !name.trim()}>
           إنشاء لعبة
         </Button>
       </section>
@@ -90,7 +97,9 @@ export default function Home() {
         <Button
           type="submit"
           variant="secondary"
-          disabled={loading || !name.trim() || !isValidRoomCode(normalizeRoomCode(roomCode))}
+          disabled={
+            loading || !authReady || !name.trim() || !isValidRoomCode(normalizeRoomCode(roomCode))
+          }
         >
           انضمام
         </Button>

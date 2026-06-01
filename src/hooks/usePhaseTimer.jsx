@@ -60,7 +60,7 @@ export function useHostCluePhase(code, room, userId) {
       if (round.clueFinished) {
         advancingRef.current = true
         try {
-          await beginGuessing(code, current)
+          await beginGuessing(code)
         } catch {
           advancingRef.current = false
         }
@@ -71,9 +71,9 @@ export function useHostCluePhase(code, room, userId) {
         advancingRef.current = true
         try {
           if (round.clue?.trim()) {
-            await beginGuessing(code, current)
+            await beginGuessing(code)
           } else {
-            await finalizeClueOnTimeout(code, current)
+            await finalizeClueOnTimeout(code)
           }
         } catch {
           advancingRef.current = false
@@ -109,7 +109,7 @@ export function useHostGuessingPhase(code, room, userId) {
       if (round.phaseEndsAt && now >= round.phaseEndsAt && round.guess == null) {
         advancingRef.current = true
         try {
-          await finalizeGuessOnTimeout(code, current)
+          await finalizeGuessOnTimeout(code)
         } catch {
           advancingRef.current = false
         }

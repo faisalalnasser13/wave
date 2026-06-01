@@ -1,3 +1,5 @@
+import { BUILD_INFO } from '../buildInfo'
+
 const btn =
   'min-h-14 w-full rounded-xl px-6 text-lg font-semibold transition active:scale-[0.98] disabled:opacity-50 disabled:active:scale-100'
 const input =
@@ -32,6 +34,9 @@ export function PageShell({ children, title, subtitle }) {
         {subtitle && <p className="mt-2 text-neutral-600">{subtitle}</p>}
       </header>
       {children}
+      <footer className="pb-2 text-center text-[11px] text-neutral-400" dir="ltr">
+        v{BUILD_INFO.version}
+      </footer>
     </main>
   )
 }

@@ -2,20 +2,17 @@ import { useState } from 'react'
 import { setPlayerTeam, teamDisplay } from '../lib/game'
 import { Button } from './ui'
 
-export default function TeamSwitcher({ code, userId, team, room, compact = false }) {
-  const [busy, setBusy] = useState(false)
+export default function TeamSwitcher({ code, userId, team, room, compact = false, onTeamChange }) {
   const [error, setError] = useState(null)
 
   async function pickTeam(nextTeam) {
-    if (busy || team === nextTeam) return
-    setBusy(true)
+    if (team === nextTeam) return
     setError(null)
+    onTeamChange?.(nextTeam)
     try {
       await setPlayerTeam(code, userId, nextTeam)
     } catch (err) {
       setError(err.message)
-    } finally {
-      setBusy(false)
     }
   }
 
@@ -27,7 +24,6 @@ export default function TeamSwitcher({ code, userId, team, room, compact = false
           variant={team === 'a' ? 'teamA' : 'secondary'}
           className={`!min-h-11 ${team === 'a' ? 'ring-2 ring-sky-400' : ''}`}
           onClick={() => pickTeam('a')}
-          disabled={busy}
         >
           {teamDisplay('a', room)}
         </Button>
@@ -35,7 +31,6 @@ export default function TeamSwitcher({ code, userId, team, room, compact = false
           variant={team === 'b' ? 'teamB' : 'secondary'}
           className={`!min-h-11 ${team === 'b' ? 'ring-2 ring-rose-400' : ''}`}
           onClick={() => pickTeam('b')}
-          disabled={busy}
         >
           {teamDisplay('b', room)}
         </Button>

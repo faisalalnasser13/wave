@@ -1,9 +1,11 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import TimerSettings from '../components/TimerSettings'
-import { Button, PageShell } from '../components/ui'
+import VersionNotice from '../components/VersionNotice'
+import { Button, PageShell, TextInput } from '../components/ui'
 import { useAuth } from '../hooks/useAuth'
 import { useRoomPresence } from '../hooks/useRoomPresence'
+import { useVersionCheck } from '../hooks/useVersionCheck'
 import {
   ensureTeamNames,
   getRoomTimers,
@@ -16,7 +18,7 @@ import {
   teamDisplay,
 } from '../lib/game'
 import { isValidRoomCode, normalizeRoomCode } from '../lib/roomCode'
-import { getSavedPlayerName } from '../lib/playerName'
+import { getSavedPlayerName, rememberPlayerName } from '../lib/playerName'
 
 function teamLabel(team, room) {
   return team ? teamDisplay(team, room) : 'بدون فريق'
@@ -25,13 +27,15 @@ function teamLabel(team, room) {
 export default function Lobby() {
   const { code: rawCode } = useParams()
   const code = normalizeRoomCode(rawCode ?? '')
-  const { user } = useAuth()
+  const { user, authReady } = useAuth()
+  const [guestName, setGuestName] = useState(() => getSavedPlayerName() ?? '')
   const navigate = useNavigate()
   const [room, setRoom] = useState(null)
   const [roomLoaded, setRoomLoaded] = useState(false)
   const [error, setError] = useState(null)
   const [busy, setBusy] = useState(false)
   const [joining, setJoining] = useState(false)
+  const namesEnsuredRef = useRef(false)
 
   useEffect(() => {
     if (!isValidRoomCode(code)) {
@@ -68,6 +72,7 @@ export default function Lobby() {
   const canPickTeam = inLobby || inGame
   const timers = getRoomTimers(room)
   const targetScore = getTargetScore(room)
+  const versionState = useVersionCheck(room)
 
   useEffect(() => {
     if (inGame && me?.team) {
@@ -76,7 +81,7 @@ export default function Lobby() {
   }, [inGame, me?.team, code, navigate])
 
   useEffect(() => {
-    if (!room || me || joining) return
+    if (!authReady || !user?.uid || !room || me || joining) return
 
     const savedName = getSavedPlayerName()
     if (!savedName) return
@@ -85,22 +90,53 @@ export default function Lobby() {
     joinGame(code, user.uid, savedName)
       .catch((err) => setError(err.message))
       .finally(() => setJoining(false))
-  }, [room, me, joining, code, user.uid])
+  }, [authReady, user?.uid, room, me, joining, code])
+
+  async function handleGuestJoin(e) {
+    e.preventDefault()
+    const trimmed = guestName.trim()
+    if (!trimmed || !user?.uid) return
+    setJoining(true)
+    setError(null)
+    rememberPlayerName(trimmed)
+    try {
+      await joinGame(code, user.uid, trimmed)
+    } catch (err) {
+      setError(err.message)
+    } finally {
+      setJoining(false)
+    }
+  }
 
   useEffect(() => {
     if (!room || !isHost || !inLobby) return
-    ensureTeamNames(code, user.uid, room).catch(() => {})
+    if (namesEnsuredRef.current || room.teamNames?.a) {
+      namesEnsuredRef.current = true
+      return
+    }
+    ensureTeamNames(code, user.uid, room)
+      .then(() => {
+        namesEnsuredRef.current = true
+      })
+      .catch(() => {})
   }, [room, isHost, inLobby, code, user.uid])
 
   async function pickTeam(team) {
-    setBusy(true)
     setError(null)
+    setRoom((prev) => {
+      if (!prev?.players?.[user.uid]) return prev
+      return {
+        ...prev,
+        players: {
+          ...prev.players,
+          [user.uid]: { ...prev.players[user.uid], team },
+        },
+      }
+    })
     try {
       await setPlayerTeam(code, user.uid, team)
     } catch (err) {
       setError(err.message)
-    } finally {
-      setBusy(false)
     }
   }
 
@@ -122,7 +158,7 @@ export default function Lobby() {
     setBusy(true)
     setError(null)
     try {
-      await startGame(code, players, timers)
+      await startGame(code)
       navigate(`/game/${code}`)
     } catch (err) {
       setError(err.message)
@@ -131,7 +167,7 @@ export default function Lobby() {
     }
   }
 
-  if (!roomLoaded || joining) {
+  if (!authReady || !roomLoaded || (joining && !me)) {
     return (
       <PageShell title="الردهة" subtitle={`رمز الغرفة: ${code}`}>
         <p className="text-center text-neutral-500">جاري التحميل...</p>
@@ -155,18 +191,36 @@ export default function Lobby() {
   if (!me) {
     return (
       <PageShell title="الردهة" subtitle={`رمز الغرفة: ${code}`}>
-        <p className="text-center text-neutral-600">
-          لم تنضم بعد. ارجع للصفحة الرئيسية وأدخل اسمك ورمز الغرفة.
-        </p>
+        <p className="text-center text-neutral-600">أدخل اسمك للانضمام إلى الغرفة</p>
+        <form className="flex flex-col gap-4" onSubmit={handleGuestJoin}>
+          <label className="flex flex-col gap-2">
+            <span className="text-sm font-medium text-neutral-700">اسمك</span>
+            <TextInput
+              value={guestName}
+              onChange={(e) => setGuestName(e.target.value)}
+              placeholder="مثال: سعد بن صالح"
+              maxLength={20}
+              autoComplete="nickname"
+            />
+          </label>
+          <Button type="submit" disabled={joining || !guestName.trim()}>
+            {joining ? 'جاري الانضمام…' : 'انضمام للغرفة'}
+          </Button>
+        </form>
         <Button variant="secondary" onClick={() => navigate('/')}>
           العودة للرئيسية
         </Button>
+        {error && (
+          <p className="rounded-xl bg-red-50 px-4 py-3 text-center text-red-700">{error}</p>
+        )}
       </PageShell>
     )
   }
 
   return (
     <PageShell title="الردهة" subtitle={`رمز الغرفة: ${code}`}>
+      <VersionNotice versionState={versionState} />
+
       {inGame && !me.team && (
         <p className="rounded-xl bg-violet-50 px-4 py-3 text-center font-medium text-violet-800">
           اللعبة جارية — اختر فريقك للانضمام فوراً

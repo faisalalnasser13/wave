@@ -28,7 +28,7 @@ export default function SpectrumRevealBar({
   return (
     <SpectrumAxis left={left} right={right}>
       <div className="relative h-16">
-        <div className="absolute inset-x-0 bottom-0 top-4 overflow-hidden rounded-full border border-neutral-200 bg-white shadow-inner">
+        <div className="absolute inset-x-0 bottom-0 top-4 overflow-hidden rounded-full bg-white shadow-inner ring-1 ring-inset ring-neutral-200">
           {guess != null && (
             <motion.div
               className="absolute inset-0"

@@ -74,7 +74,7 @@ export function SpectrumAxis({ left, right, className = 'flex flex-col gap-3', c
 export function SpectrumTrack({ bands, className = 'h-12', children }) {
   return (
     <div
-      className={`relative overflow-hidden rounded-full border border-neutral-200 bg-white shadow-inner ${className}`}
+      className={`relative overflow-hidden rounded-full bg-white shadow-inner ring-1 ring-inset ring-neutral-200 ${className}`}
     >
       <TargetBands bands={bands} />
       {children}

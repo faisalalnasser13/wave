@@ -1,12 +1,14 @@
-import { get, onDisconnect, onValue, ref, runTransaction, set, update } from 'firebase/database'
-
-/** Keep players in room after brief mobile background disconnects. */
-export const PRESENCE_GRACE_MS = 3 * 60 * 1000
+import { get, onDisconnect, onValue, ref, remove, runTransaction, set, update } from 'firebase/database'
 import { db } from '../firebase'
 import { generateRoomCode, isValidRoomCode, normalizeRoomCode } from './roomCode'
 import { scoreBand, isBetCorrect, SCORING, getWinner, normalizeTargetScore, DEFAULT_TARGET_SCORE } from './scoring'
 import { DEFAULT_TIMERS, normalizeTimers, phaseEndTimestamp } from './timers'
 import { randomTeamNames } from './teamNames'
+import { SPECTRUMS } from '../words'
+import { BUILD_INFO } from '../buildInfo'
+
+/** Keep players in room after brief mobile background disconnects. */
+export const PRESENCE_GRACE_MS = 3 * 60 * 1000
 
 function teamNamesUpdate(names) {
   return { 'teamNames/a': names.a, 'teamNames/b': names.b }
@@ -72,6 +74,20 @@ function pickCaptain(players, team) {
   return nextCaptainId(players, team, null)
 }
 
+/** Canonical word pair for a round — always derive from spectrumIndex when set. */
+export function getRoundSpectrum(round) {
+  const idx = round?.spectrumIndex
+  if (idx != null && SPECTRUMS[idx]) {
+    const s = SPECTRUMS[idx]
+    return { left: s.left, right: s.right, index: idx }
+  }
+  return {
+    left: round?.left ?? '',
+    right: round?.right ?? '',
+    index: idx ?? null,
+  }
+}
+
 function pickSpectrum(usedSpectrums = {}) {
   let pool = usedSpectrums ?? {}
   let used = new Set(Object.keys(pool).map(Number))
@@ -81,8 +97,13 @@ function pickSpectrum(usedSpectrums = {}) {
     used = new Set()
     available = SPECTRUMS.map((_, index) => index)
   }
-  const index = available[Math.floor(Math.random() * available.length)]
-  return { index, spectrum: SPECTRUMS[index], usedSpectrums: { ...pool, [index]: true } }
+  const pick = available[Math.floor(Math.random() * available.length)]
+  const spectrum = SPECTRUMS[pick]
+  return {
+    index: pick,
+    spectrum,
+    usedSpectrums: { ...pool, [pick]: true },
+  }
 }
 
 /** Pick a replacement spectrum; keeps current + new marked used (reshuffles when pool exhausted). */
@@ -117,11 +138,12 @@ export function eligibleGuessers(players, activeTeam, captainId) {
   return players.filter((p) => p.team === activeTeam && p.id !== captainId)
 }
 
-function buildRoundSetup(players, activeTeam, usedSpectrums, timers, previousCaptainId) {
+function buildRoundSetup(players, activeTeam, usedSpectrums, timers, previousCaptainId, previousRoundSeq = 0) {
   const t = normalizeTimers(timers)
   const { index, spectrum, usedSpectrums: nextUsed } = pickSpectrum(usedSpectrums)
   return {
     round: {
+      roundSeq: previousRoundSeq + 1,
       activeTeam,
       captainId: nextCaptainId(players, activeTeam, previousCaptainId),
       phase: 'clue',
@@ -162,10 +184,18 @@ export async function createGame(uid, name) {
         status: 'lobby',
         timers: DEFAULT_TIMERS,
         targetScore: DEFAULT_TARGET_SCORE,
+        requiredClientVersion: BUILD_INFO.version,
         teamNames: { a: names.a, b: names.b },
         scores: { a: 0, b: 0 },
         players: {
-          [uid]: { name: trimmedName, isHost: true, team: null, connected: true, lastSeen: Date.now() },
+          [uid]: {
+            name: trimmedName,
+            isHost: true,
+            team: null,
+            connected: true,
+            lastSeen: Date.now(),
+            clientVersion: BUILD_INFO.version,
+          },
         },
       }
     })
@@ -206,6 +236,7 @@ export async function joinGame(code, uid, name) {
       name: trimmedName,
       connected: true,
       lastSeen: Date.now(),
+      clientVersion: BUILD_INFO.version,
     })
     registerPlayerPresence(trimmedCode, uid)
     return trimmedCode
@@ -217,6 +248,7 @@ export async function joinGame(code, uid, name) {
     team: null,
     connected: true,
     lastSeen: Date.now(),
+    clientVersion: BUILD_INFO.version,
   })
 
   registerPlayerPresence(trimmedCode, uid)
@@ -225,32 +257,34 @@ export async function joinGame(code, uid, name) {
 
 export async function setPlayerTeam(code, uid, team) {
   const nextTeam = team ?? null
-  await runTransaction(roomRef(code), (data) => {
-    if (!data?.players?.[uid]) return undefined
+  const snap = await get(playerRef(code, uid))
+  if (!snap.exists()) return
+  if (snap.val().team === nextTeam) return
 
-    const player = data.players[uid]
-    if (player.team === nextTeam) return undefined
+  await update(playerRef(code, uid), { team: nextTeam })
 
-    const next = {
-      ...data,
-      players: {
-        ...data.players,
-        [uid]: { ...player, team: nextTeam },
-      },
+  const roomSnap = await get(roomRef(code))
+  if (!roomSnap.exists()) return
+
+  const room = roomSnap.val()
+  const round = room.round
+  if (room.status !== 'playing' || !round || round.phase !== 'guessing' || round.guess != null) {
+    return
+  }
+
+  const player = room.players?.[uid]
+  if (!player) return
+
+  if (nextTeam !== round.activeTeam || uid === round.captainId) {
+    if (round.dials?.[uid] != null) {
+      await remove(dialRef(code, uid))
     }
+    return
+  }
 
-    const round = data.round
-    if (round?.phase === 'guessing' && round.guess == null) {
-      const dials = { ...(round.dials ?? {}) }
-      delete dials[uid]
-      if (nextTeam === round.activeTeam && uid !== round.captainId) {
-        dials[uid] = 50
-      }
-      next.round = { ...round, dials }
-    }
-
-    return next
-  })
+  if (round.dials?.[uid] == null) {
+    await set(dialRef(code, uid), 50)
+  }
 }
 
 export async function setLobbySettings(code, { timers, targetScore }) {
@@ -266,12 +300,36 @@ export async function setRoomTimers(code, timers) {
   await setLobbySettings(code, { timers })
 }
 
-export async function startGame(code, players, timers) {
+export async function startGame(code) {
+  const snap = await get(roomRef(code))
+  if (!snap.exists()) {
+    throw new Error('الغرفة غير موجودة')
+  }
+
+  const room = snap.val()
+  if (room.status !== 'lobby') {
+    throw new Error('اللعبة بدأت بالفعل')
+  }
+
+  const players = playersFromRoom(room)
+  const teamA = players.filter((p) => p.team === 'a')
+  const teamB = players.filter((p) => p.team === 'b')
+  if (teamA.length === 0 || teamB.length === 0) {
+    throw new Error('يحتاج كل فريق لاعباً واحداً على الأقل')
+  }
+
+  const updates = {}
+  if (!hasTeamNames(room)) {
+    Object.assign(updates, teamNamesUpdate(randomTeamNames()))
+  }
+
+  const timers = normalizeTimers(room.timers)
   const { round, usedSpectrums } = buildRoundSetup(players, 'a', {}, timers, null)
-  const names = randomTeamNames()
+
   await update(roomRef(code), {
+    ...updates,
     status: 'playing',
-    ...teamNamesUpdate(names),
+    requiredClientVersion: BUILD_INFO.version,
     scores: { a: 0, b: 0 },
     usedSpectrums,
     lastCaptain: { a: round.captainId, b: null },
@@ -280,21 +338,33 @@ export async function startGame(code, players, timers) {
   })
 }
 
-/** Host-only: clue phase → guessing. */
-export async function beginGuessing(code, room) {
+/** Host-only: clue phase → guessing (reads latest players/teams from server). */
+export async function beginGuessing(code) {
+  const snap = await get(roomRef(code))
+  if (!snap.exists()) return
+
+  const room = snap.val()
+  const round = room.round
+  if (!round || round.phase !== 'clue') return
+
   const t = normalizeTimers(room.timers)
   const players = playersFromRoom(room)
-  const { captainId, activeTeam } = room.round
+  const { captainId, activeTeam } = round
   const eligible = eligibleGuessers(players, activeTeam, captainId)
+  const { left, right } = getRoundSpectrum(round)
 
   await update(roundRef(code), {
     phase: 'guessing',
+    left,
+    right,
     phaseEndsAt: phaseEndTimestamp(t.guessSec),
     clueFinished: null,
     guesserId: null,
     dials: initialDials(eligible),
     guess: null,
     submitRequested: null,
+    bet: null,
+    betLocked: null,
   })
 }
 
@@ -308,128 +378,136 @@ export async function submitClue(code, clue) {
 
 /** Captain-only: swap spectrum pair once per turn (clue phase, before hint submitted). */
 export async function swapCaptainSpectrum(code, uid) {
-  const result = await runTransaction(roomRef(code), (data) => {
-    const round = data?.round
-    if (!round || round.phase !== 'clue') return undefined
-    if (round.captainId !== uid) return undefined
-    if (round.spectrumSwapped) return undefined
-    if (round.clue?.trim()) return undefined
-    if (round.spectrumIndex == null) return undefined
+  const snap = await get(roomRef(code))
+  if (!snap.exists()) throw new Error('لا يمكن تغيير الكلمات الآن')
 
-    const { index, spectrum, usedSpectrums } = pickAlternativeSpectrum(
-      data.usedSpectrums || {},
-      round.spectrumIndex,
-    )
-
-    return {
-      ...data,
-      usedSpectrums,
-      round: {
-        ...round,
-        left: spectrum.left,
-        right: spectrum.right,
-        spectrumIndex: index,
-        targetCenter: Math.floor(Math.random() * 101),
-        spectrumSwapped: true,
-      },
-    }
-  })
-
-  if (!result.committed) {
+  const data = snap.val()
+  const round = data.round
+  if (
+    !round ||
+    round.phase !== 'clue' ||
+    round.captainId !== uid ||
+    round.spectrumSwapped ||
+    round.clue?.trim() ||
+    round.spectrumIndex == null
+  ) {
     throw new Error('لا يمكن تغيير الكلمات الآن')
   }
+
+  const { index, spectrum, usedSpectrums } = pickAlternativeSpectrum(
+    data.usedSpectrums || {},
+    round.spectrumIndex,
+  )
+
+  await update(roomRef(code), {
+    'round/left': spectrum.left,
+    'round/right': spectrum.right,
+    'round/spectrumIndex': index,
+    'round/targetCenter': Math.floor(Math.random() * 101),
+    'round/spectrumSwapped': true,
+    usedSpectrums,
+  })
 }
 
 /** Host-only: clue timer expired with no hint — 0 points, skip betting → reveal. */
-export async function finalizeClueOnTimeout(code, room) {
+export async function finalizeClueOnTimeout(code) {
+  const snap = await get(roomRef(code))
+  if (!snap.exists()) return
+
+  const room = snap.val()
   const round = room.round
-  if (round.phase !== 'clue' || round.clue?.trim()) return
+  if (!round || round.phase !== 'clue' || round.clue?.trim()) return
 
-  await runTransaction(roomRef(code), (data) => {
-    const r = data?.round
-    if (!r || r.phase !== 'clue' || r.clue?.trim()) return undefined
-
-    const activeTeam = r.activeTeam
-    const bandPoints = 0
-    const betPoints = 0
-    const scores = data.scores ?? { a: 0, b: 0 }
-    const nextScores = { a: scores.a ?? 0, b: scores.b ?? 0 }
-    nextScores[activeTeam] += bandPoints
-
-    return {
-      ...data,
-      scores: nextScores,
-      round: {
-        ...r,
-        phase: 'reveal',
-        phaseEndsAt: null,
-        nextRequested: null,
-        clueFinished: null,
-        guesserId: null,
-        dials: null,
-        guess: 50,
-        lastPoints: 0,
-        bandPoints,
-        betPoints,
-        betCorrect: false,
-        bet: null,
-        betLocked: null,
-        submitRequested: null,
-      },
-    }
+  await update(roomRef(code), {
+    'round/phase': 'reveal',
+    'round/guess': 50,
+    'round/lastPoints': 0,
+    'round/bandPoints': 0,
+    'round/betPoints': 0,
+    'round/betCorrect': false,
+    'round/phaseEndsAt': null,
+    'round/nextRequested': null,
+    'round/clueFinished': null,
+    'round/guesserId': null,
+    'round/dials': null,
+    'round/bet': null,
+    'round/betLocked': null,
+    'round/submitRequested': null,
   })
 }
 
 /** Eligible guesser writes their own dial position. */
-export async function setDial(code, uid, value, room) {
+export async function setDial(code, uid, value) {
   const clamped = Math.max(0, Math.min(100, Math.round(value)))
+  const snap = await get(roomRef(code))
+  if (!snap.exists()) return
+  const room = snap.val()
   if (!isEligibleGuesser(room, uid)) return
-  if (room.round.guess != null) return
+  if (room.round?.guess != null) return
   await set(dialRef(code, uid), clamped)
 }
 
-/** First submit wins — locks guess and moves to betting. */
+function submitRequestedRef(code) {
+  return ref(db, `game/${code}/round/submitRequested`)
+}
+
+/**
+ * First submit wins — locks guess and moves to betting.
+ *
+ * Claims a tiny leaf node first (so dial writes don't starve a whole-room
+ * transaction), then the winner performs a single plain update on the round.
+ */
 export async function submitGuess(code, uid) {
-  const result = await runTransaction(roomRef(code), (data) => {
-    const round = data?.round
-    if (!round || round.phase !== 'guessing' || round.guess != null) {
-      return undefined
-    }
+  const pendingRef = submitRequestedRef(code)
 
-    const player = data.players?.[uid]
-    if (!player || player.team !== round.activeTeam || uid === round.captainId) {
-      return undefined
-    }
-
-    const dial = round.dials?.[uid] ?? 50
-    const points = scoreBand(dial, round.targetCenter)
-    const t = normalizeTimers(data.timers)
-
-    return {
-      ...data,
-      round: {
-        ...round,
-        guesserId: uid,
-        guess: dial,
-        lastPoints: points,
-        phase: 'betting',
-        phaseEndsAt: phaseEndTimestamp(t.guessSec),
-        submitRequested: null,
-        bet: null,
-        betLocked: null,
-      },
-    }
+  const claim = await runTransaction(pendingRef, (current) => {
+    if (current) return undefined
+    return uid
   })
 
-  if (!result.committed) {
+  if (!claim.committed) {
     throw new Error('سبق أحد بالتأكيد أو انتهت مرحلة التخمين')
   }
+
+  const snap = await get(roomRef(code))
+  const room = snap.exists() ? snap.val() : null
+  const round = room?.round
+
+  if (!round || round.phase !== 'guessing' || round.guess != null) {
+    await remove(pendingRef).catch(() => {})
+    return
+  }
+
+  const player = room.players?.[uid]
+  if (!player || player.team !== round.activeTeam || uid === round.captainId) {
+    await remove(pendingRef).catch(() => {})
+    throw new Error('لا يمكنك التخمين الآن')
+  }
+
+  const dial = round.dials?.[uid] ?? 50
+  const points = scoreBand(dial, round.targetCenter)
+  const t = normalizeTimers(room.timers)
+
+  await update(roundRef(code), {
+    guesserId: uid,
+    guess: dial,
+    lastPoints: points,
+    phase: 'betting',
+    phaseEndsAt: phaseEndTimestamp(t.guessSec),
+    submitRequested: null,
+    bet: null,
+    betLocked: null,
+  })
 }
 
 /** Host-only: guess timer expired with no submit — uses lone remaining dial if only one. */
-export async function finalizeGuessOnTimeout(code, room) {
+export async function finalizeGuessOnTimeout(code) {
+  const snap = await get(roomRef(code))
+  if (!snap.exists()) return
+
+  const room = snap.val()
   const round = room.round
-  if (round.phase !== 'guessing' || round.guess != null) return
+  if (!round || round.phase !== 'guessing' || round.guess != null) return
 
   const t = normalizeTimers(room.timers)
   const players = playersFromRoom(room)
@@ -487,7 +565,6 @@ export async function submitBet(code, uid, direction, room) {
   }
 
   await update(roundRef(code), { betLocked: true })
-  await tryBeginReveal(code)
 }
 
 function bettingShouldReveal(round) {
@@ -496,8 +573,19 @@ function bettingShouldReveal(round) {
   return Boolean(round.betLocked) || expired
 }
 
-function revealPayload(data) {
+/**
+ * Betting → reveal. Host-only (driven by useBettingAdvance with a re-entry
+ * guard). Uses a targeted multi-path update so it always commits and never
+ * conflicts with concurrent presence/dial writes under the room.
+ */
+export async function tryBeginReveal(code) {
+  const snap = await get(roomRef(code))
+  if (!snap.exists()) return false
+
+  const data = snap.val()
   const round = data.round
+  if (!round || !bettingShouldReveal(round)) return false
+
   const guess = round.guess ?? 50
   const target = round.targetCenter
   const activeTeam = round.activeTeam
@@ -517,73 +605,69 @@ function revealPayload(data) {
   nextScores[activeTeam] += bandPoints
   nextScores[opposing] += betPoints
 
-  return {
-    ...data,
-    scores: nextScores,
-    round: {
-      ...round,
-      phase: 'reveal',
-      phaseEndsAt: null,
-      nextRequested: null,
-      bandPoints,
-      betPoints,
-      betCorrect,
-    },
-  }
-}
-
-/** Submit or timer → reveal (any client; transaction prevents races). */
-export async function tryBeginReveal(code) {
-  const result = await runTransaction(roomRef(code), (data) => {
-    if (!data?.round || !bettingShouldReveal(data.round)) {
-      return undefined
-    }
-    return revealPayload(data)
+  await update(roomRef(code), {
+    'round/phase': 'reveal',
+    'round/bandPoints': bandPoints,
+    'round/betPoints': betPoints,
+    'round/betCorrect': betCorrect,
+    'round/phaseEndsAt': null,
+    'round/nextRequested': null,
+    'scores/a': nextScores.a,
+    'scores/b': nextScores.b,
   })
-  return result.committed
+  return true
 }
 
-/** Submit or timer → next round or game over (any client; transaction prevents races). */
+/**
+ * Reveal → next round or game over. Host-only (driven by useRevealAdvance with
+ * a re-entry guard). Replaces only the `round` subtree (plus usedSpectrums /
+ * lastCaptain) so it never clobbers concurrent presence writes.
+ */
 export async function tryStartNextRound(code) {
-  const result = await runTransaction(roomRef(code), (data) => {
-    if (!data?.round || data.round.phase !== 'reveal') {
-      return undefined
-    }
-    if (!data.round.nextRequested) {
-      return undefined
-    }
+  const snap = await get(roomRef(code))
+  if (!snap.exists()) return false
 
-    const scores = { a: data.scores?.a ?? 0, b: data.scores?.b ?? 0 }
-    const winner = getWinner(scores, data.targetScore)
-    if (winner) {
-      return {
-        ...data,
-        status: 'finished',
-        winner,
-        round: null,
-      }
-    }
+  const data = snap.val()
+  const round = data.round
+  if (!round || round.phase !== 'reveal' || !round.nextRequested) return false
 
-    const players = Object.entries(data.players ?? {}).map(([id, p]) => ({ id, ...p }))
-    const nextTeam = opposingTeam(data.round.activeTeam)
-    const usedSpectrums = data.usedSpectrums || {}
-    const prevCaptain = data.lastCaptain?.[nextTeam] ?? null
-    const { round, usedSpectrums: nextUsed } = buildRoundSetup(
-      players,
-      nextTeam,
-      usedSpectrums,
-      data.timers,
-      prevCaptain,
-    )
+  const scores = { a: data.scores?.a ?? 0, b: data.scores?.b ?? 0 }
+  const winner = getWinner(scores, data.targetScore)
+  if (winner) {
+    await update(roomRef(code), {
+      status: 'finished',
+      winner,
+      round: null,
+    })
+    return true
+  }
 
-    return {
-      ...data,
-      usedSpectrums: nextUsed,
-      lastCaptain: { ...(data.lastCaptain ?? {}), [nextTeam]: round.captainId },
-      round,
-    }
+  const players = Object.entries(data.players ?? {}).map(([id, p]) => ({ id, ...p }))
+  let nextTeam = opposingTeam(round.activeTeam)
+  if (teamPlayersSorted(players, nextTeam).length === 0) {
+    nextTeam = round.activeTeam
+  }
+  if (teamPlayersSorted(players, nextTeam).length === 0) {
+    return false
+  }
+
+  const usedSpectrums = data.usedSpectrums || {}
+  const prevCaptain = data.lastCaptain?.[nextTeam] ?? null
+  const { round: nextRound, usedSpectrums: nextUsed } = buildRoundSetup(
+    players,
+    nextTeam,
+    usedSpectrums,
+    data.timers,
+    prevCaptain,
+    round.roundSeq ?? 0,
+  )
+
+  await update(roomRef(code), {
+    round: nextRound,
+    usedSpectrums: nextUsed,
+    [`lastCaptain/${nextTeam}`]: nextRound.captainId,
   })
-  return result.committed
+  return true
 }
 
 /** Host-only: reset game back to lobby. */
@@ -596,6 +680,7 @@ export async function resetToLobby(code, uid, room) {
   const names = randomTeamNames()
   const updates = {
     status: 'lobby',
+    requiredClientVersion: BUILD_INFO.version,
     ...teamNamesUpdate(names),
     scores: { a: 0, b: 0 },
     usedSpectrums: null,
@@ -615,10 +700,13 @@ export async function resetToLobby(code, uid, room) {
   }
 }
 
-/** Any player taps continue after reveal. */
+function nextRequestedRef(code) {
+  return ref(db, `game/${code}/round/nextRequested`)
+}
+
+/** Any player taps continue after reveal; the host client advances the round. */
 export async function requestNextRound(code) {
-  await update(roundRef(code), { nextRequested: true })
-  await tryStartNextRound(code)
+  await set(nextRequestedRef(code), true)
 }
 
 /** @deprecated use tryBeginReveal */
@@ -644,12 +732,16 @@ export function shouldRunHostTimers(room, uid) {
 
 export function registerPlayerPresence(code, uid) {
   const pref = playerRef(code, uid)
-  update(pref, { connected: true, lastSeen: Date.now() })
+  update(pref, { connected: true, lastSeen: Date.now(), clientVersion: BUILD_INFO.version })
   onDisconnect(pref).update({ connected: false, lastSeen: Date.now() })
 }
 
 export function touchPlayerPresence(code, uid) {
-  update(playerRef(code, uid), { connected: true, lastSeen: Date.now() })
+  update(playerRef(code, uid), {
+    connected: true,
+    lastSeen: Date.now(),
+    clientVersion: BUILD_INFO.version,
+  })
 }
 
 function finalizeGuessingNoGuessers(data, round, t) {
