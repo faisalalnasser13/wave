@@ -2,7 +2,7 @@ import { get, onDisconnect, onValue, ref, remove, runTransaction, set, update } 
 import { db } from '../firebase'
 import { generateRoomCode, isValidRoomCode, normalizeRoomCode } from './roomCode'
 import { scoreBand, isBetCorrect, SCORING, getWinner, normalizeTargetScore, DEFAULT_TARGET_SCORE } from './scoring'
-import { DEFAULT_TIMERS, normalizeTimers, phaseEndTimestamp } from './timers'
+import { DEFAULT_TIMERS, normalizeTimers, phaseTimerFields } from './timers'
 import { randomTeamNames } from './teamNames'
 import { SPECTRUMS } from '../words'
 import { BUILD_INFO } from '../buildInfo'
@@ -160,8 +160,9 @@ function buildRoundSetup(players, activeTeam, usedSpectrums, timers, previousCap
       submitRequested: null,
       bet: null,
       betLocked: null,
+      betLockedAt: null,
       nextRequested: null,
-      phaseEndsAt: phaseEndTimestamp(t.clueSec),
+      ...phaseTimerFields(t.clueSec),
     },
     usedSpectrums: nextUsed,
   }
@@ -357,7 +358,7 @@ export async function beginGuessing(code) {
     phase: 'guessing',
     left,
     right,
-    phaseEndsAt: phaseEndTimestamp(t.guessSec),
+    ...phaseTimerFields(t.guessSec),
     clueFinished: null,
     guesserId: null,
     dials: initialDials(eligible),
@@ -365,6 +366,7 @@ export async function beginGuessing(code) {
     submitRequested: null,
     bet: null,
     betLocked: null,
+    betLockedAt: null,
   })
 }
 
@@ -425,6 +427,7 @@ export async function finalizeClueOnTimeout(code) {
     'round/bandPoints': 0,
     'round/betPoints': 0,
     'round/betCorrect': false,
+    'round/phaseReadyAt': null,
     'round/phaseEndsAt': null,
     'round/nextRequested': null,
     'round/clueFinished': null,
@@ -432,6 +435,7 @@ export async function finalizeClueOnTimeout(code) {
     'round/dials': null,
     'round/bet': null,
     'round/betLocked': null,
+    'round/betLockedAt': null,
     'round/submitRequested': null,
   })
 }
@@ -493,10 +497,11 @@ export async function submitGuess(code, uid) {
     guess: dial,
     lastPoints: points,
     phase: 'betting',
-    phaseEndsAt: phaseEndTimestamp(t.guessSec),
+    ...phaseTimerFields(t.guessSec),
     submitRequested: null,
     bet: null,
     betLocked: null,
+    betLockedAt: null,
   })
 }
 
@@ -531,10 +536,11 @@ export async function finalizeGuessOnTimeout(code) {
     guesserId,
     lastPoints,
     phase: 'betting',
-    phaseEndsAt: phaseEndTimestamp(t.guessSec),
+    ...phaseTimerFields(t.guessSec),
     submitRequested: null,
     bet: null,
     betLocked: null,
+    betLockedAt: null,
   })
 }
 
@@ -564,13 +570,20 @@ export async function submitBet(code, uid, direction, room) {
     throw new Error('سبق أحدهم بالرهان')
   }
 
-  await update(roundRef(code), { betLocked: true })
+  await update(roundRef(code), { betLocked: true, betLockedAt: Date.now() })
 }
 
-function bettingShouldReveal(round) {
-  if (round.phase !== 'betting') return false
-  const expired = round.phaseEndsAt != null && Date.now() >= round.phaseEndsAt
-  return Boolean(round.betLocked) || expired
+/** Short window so everyone sees the chosen direction light up before reveal. */
+export const BET_REVEAL_DELAY_MS = 1000
+
+export function bettingShouldReveal(round) {
+  if (!round || round.phase !== 'betting') return false
+  const now = Date.now()
+  if (round.phaseEndsAt != null && now >= round.phaseEndsAt) return true
+  if (round.betLocked) {
+    return now >= (round.betLockedAt ?? 0) + BET_REVEAL_DELAY_MS
+  }
+  return false
 }
 
 /**
@@ -610,6 +623,7 @@ export async function tryBeginReveal(code) {
     'round/bandPoints': bandPoints,
     'round/betPoints': betPoints,
     'round/betCorrect': betCorrect,
+    'round/phaseReadyAt': null,
     'round/phaseEndsAt': null,
     'round/nextRequested': null,
     'scores/a': nextScores.a,
@@ -753,10 +767,11 @@ function finalizeGuessingNoGuessers(data, round, t) {
       guesserId: null,
       lastPoints: 0,
       phase: 'betting',
-      phaseEndsAt: phaseEndTimestamp(t.guessSec),
+      ...phaseTimerFields(t.guessSec),
       submitRequested: null,
       bet: null,
       betLocked: null,
+      betLockedAt: null,
     },
   }
 }

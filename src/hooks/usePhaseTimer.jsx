@@ -6,10 +6,12 @@ import {
   shouldRunHostTimers,
 } from '../lib/game'
 
-export function useCountdown(phaseEndsAt) {
+export function useCountdown(phaseEndsAt, phaseReadyAt) {
   const [remainingMs, setRemainingMs] = useState(0)
   const endsAtRef = useRef(phaseEndsAt)
+  const readyAtRef = useRef(phaseReadyAt)
   endsAtRef.current = phaseEndsAt
+  readyAtRef.current = phaseReadyAt
 
   useEffect(() => {
     if (!phaseEndsAt) {
@@ -21,13 +23,19 @@ export function useCountdown(phaseEndsAt) {
     const tick = () => {
       const end = endsAtRef.current
       if (!end) return
-      setRemainingMs(Math.max(0, end - Date.now()))
+      const now = Date.now()
+      const ready = readyAtRef.current ?? end
+      if (now < ready) {
+        setRemainingMs(end - ready)
+      } else {
+        setRemainingMs(Math.max(0, end - now))
+      }
       frame = requestAnimationFrame(tick)
     }
 
     frame = requestAnimationFrame(tick)
     return () => cancelAnimationFrame(frame)
-  }, [phaseEndsAt])
+  }, [phaseEndsAt, phaseReadyAt])
 
   return {
     remainingMs,

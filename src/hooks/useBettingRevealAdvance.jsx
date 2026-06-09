@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react'
-import { shouldRunHostTimers, tryBeginReveal, tryStartNextRound } from '../lib/game'
+import { bettingShouldReveal, shouldRunHostTimers, tryBeginReveal, tryStartNextRound } from '../lib/game'
 
 /**
  * Host-only: advance betting → reveal when bet locked or timer expires.
@@ -26,9 +26,7 @@ export function useBettingAdvance(code, room, userId) {
     const tick = async () => {
       if (advancingRef.current) return
       const current = roomRef.current?.round
-      if (!current || current.phase !== 'betting') return
-      const expired = current.phaseEndsAt != null && Date.now() >= current.phaseEndsAt
-      if (!current.betLocked && !expired) return
+      if (!bettingShouldReveal(current)) return
 
       advancingRef.current = true
       try {

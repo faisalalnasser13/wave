@@ -1,4 +1,5 @@
 import { motion } from 'framer-motion'
+import BetButtons from './BetButtons'
 import SpectrumRevealBar from './SpectrumRevealBar'
 import Scoreboard from './Scoreboard'
 import { Button } from './ui'
@@ -94,6 +95,11 @@ export default function RevealPhase({
             <span className="text-sm text-neutral-500"> — لم يُراهن</span>
           )}
         </p>
+        {round.bet?.direction && (
+          <div className="mt-1">
+            <BetButtons spectrum={spectrum} chosen={round.bet.direction} interactive={false} />
+          </div>
+        )}
       </motion.section>
 
       <Button onClick={handleContinue} disabled={busy || round.nextRequested}>

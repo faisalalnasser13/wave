@@ -10,6 +10,7 @@ export default function PhaseStatusBar({ round, room, players, userId }) {
   const status = getPhaseStatus(round, room, players, userId)
   const { remainingSec, expired } = useCountdown(
     status?.timerLabel ? round?.phaseEndsAt : null,
+    status?.timerLabel ? round?.phaseReadyAt : null,
   )
 
   if (!status) return null

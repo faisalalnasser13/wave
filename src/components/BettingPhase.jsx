@@ -1,14 +1,15 @@
 import { useState } from 'react'
+import BetButtons from './BetButtons'
 import { ClueDisplay } from './CluePhase'
 import SpectrumRevealBar from './SpectrumRevealBar'
-import { Button } from './ui'
 import { getOpposingTeam, submitBet } from '../lib/game'
 
 export default function BettingPhase({ code, round, spectrum, room, me, onError }) {
   const [busy, setBusy] = useState(false)
   const opposing = getOpposingTeam(room)
   const onOpposingTeam = me?.team === opposing
-  const betPlaced = Boolean(round.bet?.direction)
+  const chosen = round.bet?.direction ?? null
+  const betPlaced = chosen != null
   const hasClue = Boolean(round.clue?.trim())
 
   async function handleBet(direction) {
@@ -22,6 +23,12 @@ export default function BettingPhase({ code, round, spectrum, room, me, onError 
       setBusy(false)
     }
   }
+
+  const prompt = onOpposingTeam
+    ? betPlaced
+      ? 'تم اختيار الاتجاه'
+      : 'راهن: إلى أي جهة يقع الهدف؟'
+    : 'الفريق المنافس يراهن على اتجاه الهدف'
 
   return (
     <>
@@ -38,28 +45,16 @@ export default function BettingPhase({ code, round, spectrum, room, me, onError 
         />
       </section>
 
-      {onOpposingTeam && !betPlaced && (
-        <div className="grid grid-cols-2 gap-3">
-          <Button
-            variant="secondary"
-            onClick={() => handleBet('left')}
-            disabled={busy}
-            className="flex flex-col gap-1 py-4"
-          >
-            <span className="text-2xl">→</span>
-            <span className="text-sm">اتجاه «{spectrum.right}»</span>
-          </Button>
-          <Button
-            variant="secondary"
-            onClick={() => handleBet('right')}
-            disabled={busy}
-            className="flex flex-col gap-1 py-4"
-          >
-            <span className="text-2xl">←</span>
-            <span className="text-sm">اتجاه «{spectrum.left}»</span>
-          </Button>
-        </div>
-      )}
+      <section className="flex flex-col gap-2">
+        <p className="text-center text-sm font-medium text-neutral-600">{prompt}</p>
+        <BetButtons
+          spectrum={spectrum}
+          chosen={chosen}
+          interactive={onOpposingTeam}
+          busy={busy}
+          onBet={handleBet}
+        />
+      </section>
     </>
   )
 }

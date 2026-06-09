@@ -3,7 +3,7 @@ import { TextInput } from './ui'
 import { DEFAULT_TARGET_SCORE } from '../lib/scoring'
 import { DEFAULT_TIMERS } from '../lib/timers'
 
-export default function TimerSettings({ timers, targetScore, readOnly, onSave, busy }) {
+export default function TimerSettings({ timers, targetScore, readOnly, onChange }) {
   const [local, setLocal] = useState({
     timers: timers ?? DEFAULT_TIMERS,
     targetScore: targetScore ?? DEFAULT_TARGET_SCORE,
@@ -15,6 +15,25 @@ export default function TimerSettings({ timers, targetScore, readOnly, onSave, b
       targetScore: targetScore ?? DEFAULT_TARGET_SCORE,
     })
   }, [timers, targetScore])
+
+  useEffect(() => {
+    if (readOnly || !onChange) return undefined
+
+    const serverTimers = timers ?? DEFAULT_TIMERS
+    const serverTarget = targetScore ?? DEFAULT_TARGET_SCORE
+    const timersChanged =
+      Number(local.timers.clueSec) !== serverTimers.clueSec ||
+      Number(local.timers.guessSec) !== serverTimers.guessSec
+    const targetChanged = Number(local.targetScore) !== serverTarget
+
+    if (!timersChanged && !targetChanged) return undefined
+
+    const id = setTimeout(() => {
+      onChange(local)
+    }, 400)
+
+    return () => clearTimeout(id)
+  }, [local, readOnly, onChange, timers, targetScore])
 
   if (readOnly) {
     return (
@@ -82,14 +101,6 @@ export default function TimerSettings({ timers, targetScore, readOnly, onSave, b
           />
         </label>
       </div>
-      <button
-        type="button"
-        className="min-h-12 rounded-xl border border-violet-300 bg-violet-50 text-base font-semibold text-violet-800 transition hover:bg-violet-100 disabled:opacity-50"
-        onClick={() => onSave(local)}
-        disabled={busy}
-      >
-        حفظ الإعدادات
-      </button>
     </section>
   )
 }

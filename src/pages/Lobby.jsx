@@ -140,16 +140,13 @@ export default function Lobby() {
     }
   }
 
-  async function handleSaveSettings({ timers: nextTimers, targetScore: nextTargetScore }) {
+  async function handleSettingsChange({ timers: nextTimers, targetScore: nextTargetScore }) {
     if (!isHost) return
-    setBusy(true)
     setError(null)
     try {
       await setLobbySettings(code, { timers: nextTimers, targetScore: nextTargetScore })
     } catch (err) {
       setError(err.message)
-    } finally {
-      setBusy(false)
     }
   }
 
@@ -238,8 +235,7 @@ export default function Lobby() {
           timers={timers}
           targetScore={targetScore}
           readOnly={!isHost}
-          onSave={handleSaveSettings}
-          busy={busy}
+          onChange={handleSettingsChange}
         />
       )}
 
