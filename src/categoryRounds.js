@@ -1,0 +1,101 @@
+/** roundSeq values that become category (theme) rounds */
+export const CATEGORY_ROUND_NUMBERS = [4, 6]
+
+export const CATEGORY_DEFS = {
+  food: {
+    id: 'food',
+    label: 'طعام',
+    themeKey: 'food',
+    cluePlaceholder: 'مثال: تفاح',
+    spectrums: [
+      { left: 'حلو', right: 'حامض' },
+      { left: 'قهوة', right: 'شاي' },
+      { left: 'بارد', right: 'ساخن' },
+      { left: 'طازج', right: 'مجمّد' },
+      { left: 'مالح', right: 'فاتر' },
+      { left: 'خفيف', right: 'دسم' },
+    ],
+  },
+  animals: {
+    id: 'animals',
+    label: 'حيوانات',
+    themeKey: 'animals',
+    cluePlaceholder: 'مثال: أسد',
+    spectrums: [
+      { left: 'أليف', right: 'بري' },
+      { left: 'صغير', right: 'كبير' },
+      { left: 'بطيء', right: 'سريع' },
+      { left: 'هادئ', right: 'مفترس' },
+      { left: 'بري', right: 'مدلّل' },
+      { left: 'طائر', right: 'زاحف' },
+    ],
+  },
+}
+
+export function isCategoryRoundNumber(roundSeq) {
+  return CATEGORY_ROUND_NUMBERS.includes(Number(roundSeq))
+}
+
+export function isCategoryRound(round) {
+  return round?.roundType === 'category'
+}
+
+export function getCategoryDef(categoryId) {
+  return CATEGORY_DEFS[categoryId] ?? null
+}
+
+export function getCategoryLabel(round) {
+  if (!isCategoryRound(round)) return null
+  return getCategoryDef(round.categoryId)?.label ?? null
+}
+
+export function getCategoryThemeKey(round) {
+  if (!isCategoryRound(round)) return null
+  return getCategoryDef(round.categoryId)?.themeKey ?? null
+}
+
+export function getCategoryCluePlaceholder(round) {
+  if (!isCategoryRound(round)) return null
+  return getCategoryDef(round.categoryId)?.cluePlaceholder ?? null
+}
+
+export function getCategorySpectrum(round) {
+  const def = getCategoryDef(round?.categoryId)
+  const idx = round?.spectrumIndex
+  if (!def || idx == null || !def.spectrums[idx]) return null
+  const s = def.spectrums[idx]
+  return { left: s.left, right: s.right, index: idx }
+}
+
+export function pickCategory(usedCategories = {}) {
+  const ids = Object.keys(CATEGORY_DEFS)
+  let pool = { ...(usedCategories ?? {}) }
+  let available = ids.filter((id) => !pool[id])
+  if (available.length === 0) {
+    pool = {}
+    available = ids
+  }
+  const pick = available[Math.floor(Math.random() * available.length)]
+  return { categoryId: pick, usedCategories: { ...pool, [pick]: true } }
+}
+
+export function pickCategorySpectrum(categoryId, usedForCategory = {}) {
+  const def = CATEGORY_DEFS[categoryId]
+  if (!def?.spectrums?.length) {
+    throw new Error('فئة غير معروفة')
+  }
+  const spectrums = def.spectrums
+  let pool = { ...(usedForCategory ?? {}) }
+  let used = new Set(Object.keys(pool).map(Number))
+  let available = spectrums.map((_, i) => i).filter((i) => !used.has(i))
+  if (available.length === 0) {
+    pool = {}
+    available = spectrums.map((_, i) => i)
+  }
+  const index = available[Math.floor(Math.random() * available.length)]
+  return {
+    index,
+    spectrum: spectrums[index],
+    usedForCategory: { ...pool, [index]: true },
+  }
+}

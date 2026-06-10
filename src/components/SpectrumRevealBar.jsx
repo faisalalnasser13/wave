@@ -1,35 +1,44 @@
 import { motion } from 'framer-motion'
 import { getPlayerColor } from '../lib/playerColors'
 import { bandStyles } from '../lib/scoring'
-import { HairpinMarker } from './SpectrumDial'
+import { AverageHairpinMarker, HairpinMarker } from './SpectrumDial'
 import { ScoreLegend, SpectrumAxis, TargetBands } from './spectrumShared'
 
-export function GuessMarker({ value, guesserId, animate = false }) {
+export function GuessMarker({ value, guesserId, animate = false, tall = false }) {
   const color = guesserId ? getPlayerColor(guesserId) : getPlayerColor('locked')
   return (
     <div className="pointer-events-none absolute inset-0">
-      <HairpinMarker value={value} color={color} animate={animate} />
+      <HairpinMarker value={value} color={color} animate={animate} tall={tall} />
     </div>
   )
 }
 
-/** White bar with locked guess; optional animated target reveal. */
+/** White bar with locked guess(es); optional animated target reveal. */
 export default function SpectrumRevealBar({
   left,
   right,
   guess,
   guesserId,
+  markers,
   targetCenter,
   showTarget = false,
   animateTarget = false,
+  guessAverageUsed = false,
 }) {
   const bands = showTarget && targetCenter != null ? bandStyles(targetCenter) : []
+  const pinList =
+    markers?.length > 0
+      ? markers
+      : guess != null
+        ? [{ value: guess, guesserId }]
+        : []
+  const showAveragePin = guessAverageUsed && guess != null
 
   return (
     <SpectrumAxis left={left} right={right}>
       <div className="relative h-16">
         <div className="absolute inset-x-0 bottom-0 top-4 overflow-hidden rounded-full bg-white shadow-inner ring-1 ring-inset ring-neutral-200">
-          {guess != null && (
+          {(pinList.length > 0 || showAveragePin) && (
             <motion.div
               className="absolute inset-0"
               initial={animateTarget ? { opacity: 0 } : false}
@@ -37,7 +46,25 @@ export default function SpectrumRevealBar({
               transition={{ duration: 0.35, ease: 'easeOut' }}
             >
               <div className="absolute inset-0">
-                <GuessMarker value={guess} guesserId={guesserId} />
+                {showAveragePin && !markers?.length ? (
+                  <AverageHairpinMarker value={guess} animate={animateTarget} />
+                ) : (
+                  pinList.map((m, i) =>
+                    m.averageUsed ? (
+                      <AverageHairpinMarker
+                        key={m.guesserId ?? i}
+                        value={m.value}
+                        animate={animateTarget}
+                      />
+                    ) : (
+                      <GuessMarker
+                        key={m.guesserId ?? i}
+                        value={m.value}
+                        guesserId={m.guesserId}
+                      />
+                    ),
+                  )
+                )}
               </div>
             </motion.div>
           )}
@@ -58,11 +85,22 @@ export default function SpectrumRevealBar({
             ))}
         </div>
 
-        {!animateTarget && guess != null && (
+        {!animateTarget && showAveragePin && !markers?.length && (
           <div className="absolute inset-x-0 bottom-0 top-4">
-            <GuessMarker value={guess} guesserId={guesserId} />
+            <AverageHairpinMarker value={guess} />
           </div>
         )}
+        {!animateTarget &&
+          !(showAveragePin && !markers?.length) &&
+          pinList.map((m, i) => (
+            <div key={m.guesserId ?? i} className="absolute inset-x-0 bottom-0 top-4">
+              {m.averageUsed ? (
+                <AverageHairpinMarker value={m.value} />
+              ) : (
+                <GuessMarker value={m.value} guesserId={m.guesserId} />
+              )}
+            </div>
+          ))}
       </div>
 
       {showTarget && <ScoreLegend />}

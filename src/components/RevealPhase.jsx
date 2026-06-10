@@ -1,4 +1,5 @@
 import { motion } from 'framer-motion'
+import { DEFAULT_THEME } from '../categoryThemes'
 import BetButtons from './BetButtons'
 import SpectrumRevealBar from './SpectrumRevealBar'
 import Scoreboard from './Scoreboard'
@@ -12,10 +13,10 @@ export default function RevealPhase({
   round,
   spectrum,
   players,
-  userId,
   onError,
   busy,
   setBusy,
+  theme = DEFAULT_THEME,
 }) {
   const scores = getScores(room)
   const targetScore = getTargetScore(room)
@@ -38,25 +39,32 @@ export default function RevealPhase({
 
   return (
     <>
-      <Scoreboard scores={scores} targetScore={targetScore} teamNames={room.teamNames} large />
+      <Scoreboard
+        scores={scores}
+        targetScore={targetScore}
+        teamNames={room.teamNames}
+        large
+        cardClass={theme.card}
+      />
 
       <motion.section
-        className="rounded-xl bg-violet-50 px-4 py-4 text-center"
+        className={`rounded-xl px-4 py-4 text-center ${theme.revealHeader}`}
         initial={{ opacity: 0, y: 8 }}
         animate={{ opacity: 1, y: 0 }}
         transition={{ duration: 0.35 }}
       >
-        <p className="text-xl font-bold text-violet-900">كشف الهدف!</p>
-        <p className="mt-1 text-sm text-violet-800">راجع النقاط ثم اضغط «الجولة التالية»</p>
+        <p className="text-xl font-bold">كشف الهدف!</p>
+        <p className={`mt-1 text-sm ${theme.revealHeaderSub}`}>راجع النقاط ثم اضغط «الجولة التالية»</p>
       </motion.section>
 
-      <section className="flex flex-col gap-4 rounded-xl border border-neutral-200 bg-white p-4">
+      <section className={`flex flex-col gap-4 rounded-xl border p-4 ${theme.card}`}>
         <h2 className="text-center text-lg font-semibold text-neutral-800">النتيجة</h2>
         <SpectrumRevealBar
           left={spectrum.left}
           right={spectrum.right}
           guess={round.guess}
           guesserId={round.guesserId}
+          guessAverageUsed={round.guessAverageUsed}
           targetCenter={round.targetCenter}
           showTarget
           animateTarget
@@ -64,7 +72,7 @@ export default function RevealPhase({
       </section>
 
       <motion.section
-        className="flex flex-col gap-2 rounded-xl border border-neutral-200 bg-white p-4 text-center text-neutral-700"
+        className={`flex flex-col gap-2 rounded-xl border p-4 text-center text-neutral-700 ${theme.card}`}
         initial={{ opacity: 0, y: 10 }}
         animate={{ opacity: 1, y: 0 }}
         transition={{ delay: 0.85, duration: 0.4 }}
@@ -72,8 +80,11 @@ export default function RevealPhase({
         <h3 className="font-semibold text-neutral-800">نقاط هذه الجولة</h3>
         <p>
           {teamDisplay(activeTeam, room)}:{' '}
-          <span className="font-bold text-violet-700">{bandPoints}</span> (التخمين)
-          {guesser && (
+          <span className={`font-bold ${theme.scoreAccent}`}>{bandPoints}</span> (التخمين)
+          {round.guessAverageUsed && (
+            <span className="text-sm text-neutral-500"> — متوسط التأكيدات</span>
+          )}
+          {guesser && !round.guessAverageUsed && (
             <span className={`text-sm ${getPlayerColor(guesser.id).text}`}> — {guesser.name}</span>
           )}
           {!guesser && round.guess != null && round.lastPoints === 0 && !round.clue?.trim() && (
@@ -85,7 +96,7 @@ export default function RevealPhase({
         </p>
         <p>
           {teamDisplay(opposing, room)}:{' '}
-          <span className="font-bold text-violet-700">{betPoints}</span> (الرهان)
+          <span className={`font-bold ${theme.scoreAccent}`}>{betPoints}</span> (الرهان)
           {round.bet?.direction ? (
             <span className="text-sm text-neutral-500">
               {' '}
@@ -102,7 +113,11 @@ export default function RevealPhase({
         )}
       </motion.section>
 
-      <Button onClick={handleContinue} disabled={busy || round.nextRequested}>
+      <Button
+        onClick={handleContinue}
+        disabled={busy || round.nextRequested}
+        className={theme.primaryBtn}
+      >
         {busy || round.nextRequested ? 'جاري الانتقال…' : 'الجولة التالية'}
       </Button>
     </>

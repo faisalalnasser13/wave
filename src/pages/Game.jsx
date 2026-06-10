@@ -1,8 +1,15 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
+import { getCategoryCluePlaceholder, getCategoryLabel, isCategoryRound } from '../categoryRounds'
+import { isLightningRound } from '../lightningRound'
 import BettingPhase from '../components/BettingPhase'
+import CategoryBanner from '../components/CategoryBanner'
 import { CaptainClueInput, ClueDisplay } from '../components/CluePhase'
 import GuessingPhase from '../components/GuessingPhase'
+import LightningBanner from '../components/LightningBanner'
+import LightningCluePhase from '../components/LightningCluePhase'
+import LightningGuessingPhase from '../components/LightningGuessingPhase'
+import LightningRevealPhase from '../components/LightningRevealPhase'
 import RevealPhase from '../components/RevealPhase'
 import SpectrumBar from '../components/SpectrumBar'
 import WinnerScreen from '../components/WinnerScreen'
@@ -17,10 +24,13 @@ import { useBettingAdvance, useRevealAdvance } from '../hooks/useBettingRevealAd
 import { useRoomPresence } from '../hooks/useRoomPresence'
 import { useVersionCheck } from '../hooks/useVersionCheck'
 import {
+  getRoundTheme,
   getRoundSpectrum,
   getScores,
   getTargetScore,
+  isLightningCaptain,
   submitClue,
+  submitLightningClue,
   subscribeToRoom,
   swapCaptainSpectrum,
 } from '../lib/game'
@@ -84,13 +94,27 @@ export default function Game() {
   const scores = getScores(room)
   const targetScore = getTargetScore(room)
   const isHost = me?.isHost === true
-  const isCaptain = round?.captainId === user.uid
+  const lightningRound = round ? isLightningRound(round) : false
+  const isCaptain = lightningRound
+    ? isLightningCaptain(round, user.uid)
+    : round?.captainId === user.uid
   const inCluePhase = round?.phase === 'clue'
   const inGuessingPhase = round?.phase === 'guessing'
-  const inBettingPhase = round?.phase === 'betting'
+  const inBettingPhase = round?.phase === 'betting' && !lightningRound
   const inRevealPhase = round?.phase === 'reveal'
-  const clueSubmitted = Boolean(round?.clue?.trim())
-  const canSwapSpectrum = isCaptain && inCluePhase && !clueSubmitted && !round?.spectrumSwapped
+  const clueSubmitted = lightningRound
+    ? Boolean(me?.team && round?.clueFinished?.[me.team])
+    : Boolean(round?.clue?.trim())
+  const categoryRound = round ? isCategoryRound(round) : false
+  const roundTheme = round ? getRoundTheme(round) : null
+  const categoryLabel = round ? getCategoryLabel(round) : null
+  const categoryCluePlaceholder = round ? getCategoryCluePlaceholder(round) : null
+  const canSwapSpectrum =
+    isCaptain &&
+    inCluePhase &&
+    !clueSubmitted &&
+    !round?.spectrumSwapped &&
+    !categoryRound
 
   useRoomPresence(code, user.uid, room)
   useHostCluePhase(code, room, user.uid)
@@ -101,7 +125,7 @@ export default function Game() {
 
   const spectrum = round ? getRoundSpectrum(round) : null
   const roundKey = round
-    ? `${round.roundSeq ?? 0}-${round.phase}-${round.spectrumIndex ?? 0}`
+    ? `${round.roundSeq ?? 0}-${round.roundType ?? 'normal'}-${round.categoryId ?? ''}-${round.phase}-${round.spectrumIndex ?? 0}`
     : 'idle'
 
   async function handleSwapSpectrum() {
@@ -122,7 +146,11 @@ export default function Game() {
     setBusy(true)
     setError(null)
     try {
-      await submitClue(code, clueText)
+      if (lightningRound) {
+        await submitLightningClue(code, user.uid, clueText)
+      } else {
+        await submitClue(code, clueText)
+      }
     } catch (err) {
       setError(err.message)
     } finally {
@@ -187,7 +215,13 @@ export default function Game() {
   }
 
   return (
-    <PageShell title="موجة" subtitle={`رمز الغرفة: ${code}`}>
+    <PageShell
+      title="موجة"
+      subtitle={`رمز الغرفة: ${code}`}
+      themeClassName={roundTheme?.pageBg ?? ''}
+      titleClassName={roundTheme?.pageTitle ?? 'text-violet-700'}
+      subtitleClassName={roundTheme?.pageSubtitle ?? 'text-neutral-600'}
+    >
       <VersionNotice versionState={versionState} />
 
       {isHost && (
@@ -200,18 +234,49 @@ export default function Game() {
         </p>
       )}
 
-      {!inRevealPhase && (
-        <PhaseStatusBar round={round} room={room} players={players} userId={user.uid} />
+      {lightningRound && <LightningBanner theme={roundTheme} />}
+
+      {categoryRound && !lightningRound && (
+        <CategoryBanner label={categoryLabel} theme={roundTheme} />
       )}
 
       {!inRevealPhase && (
-        <Scoreboard scores={scores} targetScore={targetScore} teamNames={room.teamNames} />
+        <PhaseStatusBar
+          round={round}
+          room={room}
+          players={players}
+          userId={user.uid}
+          theme={roundTheme}
+        />
       )}
 
-      {inCluePhase && (
+      {!inRevealPhase && (
+        <Scoreboard
+          scores={scores}
+          targetScore={targetScore}
+          teamNames={room.teamNames}
+          cardClass={roundTheme?.card}
+        />
+      )}
+
+      {inCluePhase && lightningRound && (
+        <LightningCluePhase
+          key={roundKey}
+          round={round}
+          spectrum={spectrum}
+          room={room}
+          players={players}
+          userId={user.uid}
+          theme={roundTheme}
+          onSubmit={handleClueSubmit}
+          busy={busy}
+        />
+      )}
+
+      {inCluePhase && !lightningRound && (
         <div key={roundKey} className="flex flex-col gap-4">
-          <ClueDisplay clue={round.clue} visible={clueSubmitted} />
-          <section className="flex flex-col gap-4 rounded-xl border border-neutral-200 bg-white p-4">
+          <ClueDisplay clue={round.clue} visible={clueSubmitted} theme={roundTheme} />
+          <section className={`flex flex-col gap-4 rounded-xl border p-4 ${roundTheme?.card}`}>
             <SpectrumBar
               left={spectrum.left}
               right={spectrum.right}
@@ -219,23 +284,30 @@ export default function Game() {
               showTarget={isCaptain}
             />
           </section>
-          {isCaptain && !clueSubmitted && (
+          {isCaptain && !clueSubmitted && canSwapSpectrum && (
             <Button
               variant="secondary"
               onClick={handleSwapSpectrum}
               disabled={busy || round.spectrumSwapped}
+              className={roundTheme?.secondaryBtn}
             >
               {round.spectrumSwapped ? 'تم تغيير الكلمات' : 'تغيير الكلمات (مرة واحدة)'}
             </Button>
           )}
           {isCaptain && !clueSubmitted && (
-            <CaptainClueInput onSubmit={handleClueSubmit} busy={busy} />
+            <CaptainClueInput
+              onSubmit={handleClueSubmit}
+              busy={busy}
+              theme={roundTheme}
+              categoryLabel={categoryLabel}
+              cluePlaceholder={categoryCluePlaceholder}
+            />
           )}
         </div>
       )}
 
-      {inGuessingPhase && (
-        <GuessingPhase
+      {inGuessingPhase && lightningRound && (
+        <LightningGuessingPhase
           key={roundKey}
           code={code}
           round={round}
@@ -244,6 +316,20 @@ export default function Game() {
           players={players}
           userId={user.uid}
           onError={setError}
+          theme={roundTheme}
+        />
+      )}
+
+      {inGuessingPhase && !lightningRound && (
+        <GuessingPhase
+          key={roundKey}
+          code={code}
+          round={round}
+          spectrum={spectrum}
+          players={players}
+          userId={user.uid}
+          onError={setError}
+          theme={roundTheme}
         />
       )}
 
@@ -256,10 +342,26 @@ export default function Game() {
           room={room}
           me={me}
           onError={setError}
+          theme={roundTheme}
         />
       )}
 
-      {inRevealPhase && (
+      {inRevealPhase && lightningRound && (
+        <LightningRevealPhase
+          key={roundKey}
+          code={code}
+          room={room}
+          round={round}
+          spectrum={spectrum}
+          players={players}
+          onError={setError}
+          busy={busy}
+          setBusy={setBusy}
+          theme={roundTheme}
+        />
+      )}
+
+      {inRevealPhase && !lightningRound && (
         <RevealPhase
           key={roundKey}
           code={code}
@@ -267,15 +369,21 @@ export default function Game() {
           round={round}
           spectrum={spectrum}
           players={players}
-          userId={user.uid}
           onError={setError}
           busy={busy}
           setBusy={setBusy}
+          theme={roundTheme}
         />
       )}
 
       {error && (
-        <p className="rounded-xl bg-red-50 px-4 py-3 text-center text-red-700">{error}</p>
+        <p
+          className={`rounded-xl px-4 py-3 text-center ${
+            lightningRound ? 'bg-red-900/50 text-red-200' : 'bg-red-50 text-red-700'
+          }`}
+        >
+          {error}
+        </p>
       )}
     </PageShell>
   )

@@ -1,27 +1,36 @@
 import { useState } from 'react'
+import { DEFAULT_THEME } from '../categoryThemes'
 
-export function CaptainClueInput({ onSubmit, busy }) {
+export function CaptainClueInput({
+  onSubmit,
+  busy,
+  theme = DEFAULT_THEME,
+  categoryLabel = null,
+  cluePlaceholder = null,
+}) {
   const [clue, setClue] = useState('')
+  const placeholder = cluePlaceholder ?? 'مثال: ثلج'
+  const helper = categoryLabel
+    ? `كلمة واحدة من فئة «${categoryLabel}» — يظهر التلميح للجميع بعد «انتهيت»`
+    : 'سيظهر التلميح للجميع بعد الضغط على «انتهيت»'
 
   return (
     <div className="flex flex-col gap-3">
       <label className="flex flex-col gap-2">
         <span className="text-sm font-medium text-neutral-700">تلميحك (كلمة واحدة)</span>
         <input
-          className="min-h-14 w-full rounded-xl border border-neutral-300 bg-white px-4 text-lg outline-none focus:border-violet-500 focus:ring-2 focus:ring-violet-200"
+          className={`min-h-14 w-full rounded-xl border border-neutral-300 bg-white px-4 text-lg outline-none focus:ring-2 ${theme.inputFocus}`}
           value={clue}
           onChange={(e) => setClue(e.target.value)}
-          placeholder="مثال: ثلج"
+          placeholder={placeholder}
           maxLength={40}
           autoComplete="off"
         />
       </label>
-      <p className="text-center text-xs text-neutral-500">
-        سيظهر التلميح للجميع بعد الضغط على «انتهيت»
-      </p>
+      <p className="text-center text-xs text-neutral-500">{helper}</p>
       <button
         type="button"
-        className="min-h-14 w-full rounded-xl bg-violet-600 px-6 text-lg font-semibold text-white transition hover:bg-violet-700 active:scale-[0.98] disabled:opacity-50"
+        className={`min-h-14 w-full rounded-xl px-6 text-lg font-semibold transition active:scale-[0.98] disabled:opacity-50 ${theme.primaryBtn}`}
         onClick={() => onSubmit(clue)}
         disabled={busy || !clue.trim()}
       >
@@ -31,13 +40,13 @@ export function CaptainClueInput({ onSubmit, busy }) {
   )
 }
 
-export function ClueDisplay({ clue, visible }) {
+export function ClueDisplay({ clue, visible, theme = DEFAULT_THEME }) {
   if (!visible || !clue?.trim()) return null
 
   return (
-    <div className="rounded-xl bg-amber-50 px-4 py-4 text-center">
-      <p className="text-sm text-amber-800">التلميح</p>
-      <p className="mt-1 text-2xl font-bold text-amber-950">{clue}</p>
+    <div className={`rounded-xl px-4 py-4 text-center ${theme.clueBanner}`}>
+      <p className={`text-sm ${theme.clueBannerLabel}`}>التلميح</p>
+      <p className="mt-1 text-2xl font-bold">{clue}</p>
     </div>
   )
 }

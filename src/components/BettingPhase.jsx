@@ -1,10 +1,19 @@
 import { useState } from 'react'
+import { DEFAULT_THEME } from '../categoryThemes'
 import BetButtons from './BetButtons'
 import { ClueDisplay } from './CluePhase'
 import SpectrumRevealBar from './SpectrumRevealBar'
 import { getOpposingTeam, submitBet } from '../lib/game'
 
-export default function BettingPhase({ code, round, spectrum, room, me, onError }) {
+export default function BettingPhase({
+  code,
+  round,
+  spectrum,
+  room,
+  me,
+  onError,
+  theme = DEFAULT_THEME,
+}) {
   const [busy, setBusy] = useState(false)
   const opposing = getOpposingTeam(room)
   const onOpposingTeam = me?.team === opposing
@@ -32,14 +41,15 @@ export default function BettingPhase({ code, round, spectrum, room, me, onError 
 
   return (
     <>
-      <ClueDisplay clue={round.clue} visible={hasClue} />
+      <ClueDisplay clue={round.clue} visible={hasClue} theme={theme} />
 
-      <section className="flex flex-col gap-4 rounded-xl border border-neutral-200 bg-white p-4">
+      <section className={`flex flex-col gap-4 rounded-xl border p-4 ${theme.card}`}>
         <SpectrumRevealBar
           left={spectrum.left}
           right={spectrum.right}
           guess={round.guess}
           guesserId={round.guesserId}
+          guessAverageUsed={round.guessAverageUsed}
           targetCenter={round.targetCenter}
           showTarget={false}
         />

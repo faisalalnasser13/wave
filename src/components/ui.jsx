@@ -26,12 +26,19 @@ export function TextInput({ className = '', ...props }) {
   return <input className={`${input} ${className}`} {...props} />
 }
 
-export function PageShell({ children, title, subtitle }) {
+export function PageShell({
+  children,
+  title,
+  subtitle,
+  themeClassName = '',
+  titleClassName = 'text-violet-700',
+  subtitleClassName = 'text-neutral-600',
+}) {
   return (
-    <main className="mx-auto flex min-h-screen max-w-md flex-col gap-6 p-6">
+    <main className={`mx-auto flex min-h-screen max-w-md flex-col gap-6 p-6 ${themeClassName}`}>
       <header className="pt-4 text-center">
-        <h1 className="text-3xl font-bold text-violet-700">{title}</h1>
-        {subtitle && <p className="mt-2 text-neutral-600">{subtitle}</p>}
+        <h1 className={`text-3xl font-bold ${titleClassName}`}>{title}</h1>
+        {subtitle && <p className={`mt-2 ${subtitleClassName}`}>{subtitle}</p>}
       </header>
       {children}
       <footer className="pb-2 text-center text-[11px] text-neutral-400" dir="ltr">

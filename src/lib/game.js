@@ -4,8 +4,37 @@ import { generateRoomCode, isValidRoomCode, normalizeRoomCode } from './roomCode
 import { scoreBand, isBetCorrect, SCORING, getWinner, normalizeTargetScore, DEFAULT_TARGET_SCORE } from './scoring'
 import { DEFAULT_TIMERS, normalizeTimers, phaseTimerFields } from './timers'
 import { randomTeamNames } from './teamNames'
+import {
+  getCategorySpectrum,
+  isCategoryRound,
+  isCategoryRoundNumber,
+  pickCategory,
+  pickCategorySpectrum,
+} from '../categoryRounds'
+import {
+  isLightningRound,
+  isLightningRoundNumber,
+  lightningBothTeamsLocked,
+  lightningCaptainTeam,
+  lightningCluesReady,
+  lightningDurationSec,
+  lightningEligibleGuessers,
+  lightningTeamLocked,
+  lightningTeamScores,
+} from '../lightningRound'
+import { averageDialValues, usesAverageGuessing } from './guessAverage'
 import { SPECTRUMS } from '../words'
 import { BUILD_INFO } from '../buildInfo'
+
+export { getCategoryLabel, isCategoryRound } from '../categoryRounds'
+export {
+  isLightningCaptain,
+  isLightningRound,
+  lightningCaptainTeam,
+  lightningEligibleGuessers,
+  lightningTeamLocked,
+} from '../lightningRound'
+export { getCategoryTheme, getRoundTheme } from '../categoryThemes'
 
 /** Keep players in room after brief mobile background disconnects. */
 export const PRESENCE_GRACE_MS = 3 * 60 * 1000
@@ -49,8 +78,92 @@ function isEligibleGuesser(room, uid) {
   const round = room?.round
   const player = room?.players?.[uid]
   if (!round || !player || round.phase !== 'guessing') return false
+
+  if (isLightningRound(round)) {
+    if (player.team !== 'a' && player.team !== 'b') return false
+    if (uid === round.captains?.[player.team]) return false
+    if (lightningTeamLocked(round, player.team)) return false
+    if (round.teamGuessSubmissions?.[player.team]?.[uid] != null) return false
+    return true
+  }
+
   if (player.team !== round.activeTeam || uid === round.captainId) return false
+  if (round.guessSubmissions?.[uid] != null) return false
   return true
+}
+
+function lightningTeamEligibleGuessers(players, round, team) {
+  return players.filter((p) => p.team === team && p.id !== round.captains?.[team])
+}
+
+function resolveGuessFromSubmissions(eligible, submissions) {
+  const entries = eligible
+    .filter((p) => submissions?.[p.id] != null)
+    .map((p) => ({ id: p.id, value: submissions[p.id] }))
+  const { value, count } = averageDialValues(entries.map((e) => e.value))
+  return {
+    value,
+    guesserId: count === 1 ? entries[0].id : null,
+    averageUsed: count >= 2,
+  }
+}
+
+function resolveActiveTeamGuess(room, round) {
+  const players = playersFromRoom(room)
+  const eligible = eligibleGuessers(players, round.activeTeam, round.captainId)
+
+  if (!usesAverageGuessing(eligible.length)) {
+    const subs = round.guessSubmissions ?? {}
+    const submitted = eligible.filter((p) => subs[p.id] != null)
+    if (submitted.length === 1) {
+      const guess = subs[submitted[0].id]
+      return {
+        guess,
+        guesserId: submitted[0].id,
+        guessAverageUsed: false,
+        lastPoints: scoreBand(guess, round.targetCenter),
+      }
+    }
+
+    const activeDials = eligible
+      .map((p) => ({ id: p.id, value: round.dials?.[p.id] }))
+      .filter((d) => d.value != null)
+    if (activeDials.length === 1) {
+      const guess = activeDials[0].value
+      return {
+        guess,
+        guesserId: activeDials[0].id,
+        guessAverageUsed: false,
+        lastPoints: scoreBand(guess, round.targetCenter),
+      }
+    }
+    return { guess: 50, guesserId: null, guessAverageUsed: false, lastPoints: 0 }
+  }
+
+  const resolved = resolveGuessFromSubmissions(eligible, round.guessSubmissions ?? {})
+  return {
+    guess: resolved.value,
+    guesserId: resolved.guesserId,
+    guessAverageUsed: resolved.averageUsed,
+    lastPoints: scoreBand(resolved.value, round.targetCenter),
+  }
+}
+
+async function advanceActiveTeamToBetting(code, room, resolved) {
+  const t = normalizeTimers(room.timers)
+  await update(roundRef(code), {
+    guess: resolved.guess,
+    guesserId: resolved.guesserId,
+    guessAverageUsed: resolved.guessAverageUsed,
+    lastPoints: resolved.lastPoints,
+    phase: 'betting',
+    ...phaseTimerFields(t.guessSec),
+    guessSubmissions: null,
+    submitRequested: null,
+    bet: null,
+    betLocked: null,
+    betLockedAt: null,
+  })
 }
 
 function teamPlayersSorted(players, team) {
@@ -74,8 +187,13 @@ function pickCaptain(players, team) {
   return nextCaptainId(players, team, null)
 }
 
-/** Canonical word pair for a round — always derive from spectrumIndex when set. */
+/** Canonical word pair for a round — derive from category or global pool via spectrumIndex. */
 export function getRoundSpectrum(round) {
+  if (isCategoryRound(round)) {
+    const category = getCategorySpectrum(round)
+    if (category) return category
+  }
+
   const idx = round?.spectrumIndex
   if (idx != null && SPECTRUMS[idx]) {
     const s = SPECTRUMS[idx]
@@ -138,33 +256,159 @@ export function eligibleGuessers(players, activeTeam, captainId) {
   return players.filter((p) => p.team === activeTeam && p.id !== captainId)
 }
 
-function buildRoundSetup(players, activeTeam, usedSpectrums, timers, previousCaptainId, previousRoundSeq = 0) {
+function baseRoundFields(players, activeTeam, timers, lastCaptain, roundSeq) {
   const t = normalizeTimers(timers)
+  const prevCaptain = lastCaptain?.[activeTeam] ?? null
+  return {
+    roundSeq,
+    activeTeam,
+    captainId: nextCaptainId(players, activeTeam, prevCaptain),
+    phase: 'clue',
+    spectrumSwapped: false,
+    targetCenter: Math.floor(Math.random() * 101),
+    clue: '',
+    clueFinished: null,
+    guesserId: null,
+    dials: null,
+    guess: null,
+    guessSubmissions: null,
+    guessAverageUsed: null,
+    submitRequested: null,
+    bet: null,
+    betLocked: null,
+    betLockedAt: null,
+    nextRequested: null,
+    ...phaseTimerFields(t.clueSec),
+  }
+}
+
+function buildLightningRoundSetup(players, pools, timers, lastCaptain, roundSeq) {
+  const t = normalizeTimers(timers)
+  const usedSpectrums = pools?.usedSpectrums ?? {}
   const { index, spectrum, usedSpectrums: nextUsed } = pickSpectrum(usedSpectrums)
+  const captains = {
+    a: nextCaptainId(players, 'a', lastCaptain?.a ?? null),
+    b: nextCaptainId(players, 'b', lastCaptain?.b ?? null),
+  }
+
   return {
     round: {
-      roundSeq: previousRoundSeq + 1,
-      activeTeam,
-      captainId: nextCaptainId(players, activeTeam, previousCaptainId),
+      roundSeq,
+      roundType: 'lightning',
+      activeTeam: 'a',
+      captainId: captains.a,
+      categoryId: null,
+      captains,
       phase: 'clue',
       left: spectrum.left,
       right: spectrum.right,
       spectrumIndex: index,
       spectrumSwapped: false,
       targetCenter: Math.floor(Math.random() * 101),
+      clues: { a: '', b: '' },
+      clueFinished: { a: false, b: false },
       clue: '',
-      clueFinished: null,
+      teamGuesses: { a: null, b: null },
+      teamGuessSubmissions: null,
       guesserId: null,
       dials: null,
       guess: null,
-      submitRequested: null,
+      guessSubmissions: null,
+      guessAverageUsed: null,
+      submitRequested: { a: null, b: null },
       bet: null,
       betLocked: null,
       betLockedAt: null,
       nextRequested: null,
-      ...phaseTimerFields(t.clueSec),
+      ...phaseTimerFields(lightningDurationSec(t.clueSec)),
     },
     usedSpectrums: nextUsed,
+    usedCategories: pools?.usedCategories ?? {},
+    usedCategorySpectrums: pools?.usedCategorySpectrums ?? {},
+  }
+}
+
+function buildNormalRoundSetup(players, activeTeam, usedSpectrums, timers, lastCaptain, roundSeq) {
+  const { index, spectrum, usedSpectrums: nextUsed } = pickSpectrum(usedSpectrums)
+  return {
+    round: {
+      ...baseRoundFields(players, activeTeam, timers, lastCaptain, roundSeq),
+      roundType: 'normal',
+      categoryId: null,
+      left: spectrum.left,
+      right: spectrum.right,
+      spectrumIndex: index,
+    },
+    usedSpectrums: nextUsed,
+    usedCategories: {},
+    usedCategorySpectrums: {},
+  }
+}
+
+function buildCategoryRoundSetup(
+  players,
+  activeTeam,
+  usedSpectrums,
+  usedCategories,
+  usedCategorySpectrums,
+  timers,
+  lastCaptain,
+  roundSeq,
+) {
+  const { categoryId, usedCategories: nextUsedCategories } = pickCategory(usedCategories)
+  const categoryUsed = usedCategorySpectrums[categoryId] ?? {}
+  const { index, spectrum, usedForCategory } = pickCategorySpectrum(categoryId, categoryUsed)
+
+  return {
+    round: {
+      ...baseRoundFields(players, activeTeam, timers, lastCaptain, roundSeq),
+      roundType: 'category',
+      categoryId,
+      left: spectrum.left,
+      right: spectrum.right,
+      spectrumIndex: index,
+    },
+    usedSpectrums,
+    usedCategories: nextUsedCategories,
+    usedCategorySpectrums: { ...usedCategorySpectrums, [categoryId]: usedForCategory },
+  }
+}
+
+function buildRoundSetup(players, activeTeam, pools, timers, lastCaptain = {}, previousRoundSeq = 0) {
+  const roundSeq = previousRoundSeq + 1
+  const usedSpectrums = pools?.usedSpectrums ?? {}
+  const usedCategories = pools?.usedCategories ?? {}
+  const usedCategorySpectrums = pools?.usedCategorySpectrums ?? {}
+
+  if (isLightningRoundNumber(roundSeq)) {
+    return buildLightningRoundSetup(players, pools, timers, lastCaptain, roundSeq)
+  }
+
+  if (isCategoryRoundNumber(roundSeq)) {
+    return buildCategoryRoundSetup(
+      players,
+      activeTeam,
+      usedSpectrums,
+      usedCategories,
+      usedCategorySpectrums,
+      timers,
+      lastCaptain,
+      roundSeq,
+    )
+  }
+
+  const normal = buildNormalRoundSetup(
+    players,
+    activeTeam,
+    usedSpectrums,
+    timers,
+    lastCaptain,
+    roundSeq,
+  )
+  return {
+    ...normal,
+    usedCategories,
+    usedCategorySpectrums,
   }
 }
 
@@ -325,17 +569,23 @@ export async function startGame(code) {
   }
 
   const timers = normalizeTimers(room.timers)
-  const { round, usedSpectrums } = buildRoundSetup(players, 'a', {}, timers, null)
+  const setup = buildRoundSetup(players, 'a', {}, timers, {})
+
+  const lastCaptain = isLightningRound(setup.round)
+    ? { a: setup.round.captains.a, b: setup.round.captains.b }
+    : { a: setup.round.captainId, b: null }
 
   await update(roomRef(code), {
     ...updates,
     status: 'playing',
     requiredClientVersion: BUILD_INFO.version,
     scores: { a: 0, b: 0 },
-    usedSpectrums,
-    lastCaptain: { a: round.captainId, b: null },
+    usedSpectrums: setup.usedSpectrums,
+    usedCategories: setup.usedCategories,
+    usedCategorySpectrums: setup.usedCategorySpectrums,
+    lastCaptain,
     winner: null,
-    round,
+    round: setup.round,
   })
 }
 
@@ -363,6 +613,8 @@ export async function beginGuessing(code) {
     guesserId: null,
     dials: initialDials(eligible),
     guess: null,
+    guessSubmissions: null,
+    guessAverageUsed: null,
     submitRequested: null,
     bet: null,
     betLocked: null,
@@ -378,6 +630,202 @@ export async function submitClue(code, clue) {
   await update(roundRef(code), { clue: trimmed, clueFinished: true })
 }
 
+/** Lightning: captain submits clue for their team only. */
+export async function submitLightningClue(code, uid, clue) {
+  const trimmed = clue.trim().slice(0, 40)
+  if (!trimmed) {
+    throw new Error('أدخل تلميحاً')
+  }
+
+  const snap = await get(roomRef(code))
+  if (!snap.exists()) throw new Error('لا يمكن إرسال التلميح الآن')
+
+  const round = snap.val().round
+  const team = lightningCaptainTeam(round, uid)
+  if (!round || round.phase !== 'clue' || !team) {
+    throw new Error('لا يمكن إرسال التلميح الآن')
+  }
+
+  await update(roundRef(code), {
+    [`clues/${team}`]: trimmed,
+    [`clueFinished/${team}`]: true,
+  })
+}
+
+/** Host-only: lightning clue phase → guessing (both captains done or timeout). */
+export async function beginLightningGuessing(code) {
+  const snap = await get(roomRef(code))
+  if (!snap.exists()) return
+
+  const room = snap.val()
+  const round = room.round
+  if (!round || round.phase !== 'clue' || !isLightningRound(round)) return
+
+  const t = normalizeTimers(room.timers)
+  const players = playersFromRoom(room)
+  const eligible = lightningEligibleGuessers(players, round)
+  const { left, right } = getRoundSpectrum(round)
+
+  await update(roundRef(code), {
+    phase: 'guessing',
+    left,
+    right,
+    ...phaseTimerFields(lightningDurationSec(t.guessSec)),
+    dials: initialDials(eligible),
+    teamGuesses: { a: null, b: null },
+    teamGuessSubmissions: { a: {}, b: {} },
+    submitRequested: { a: null, b: null },
+    guess: null,
+    guesserId: null,
+  })
+}
+
+async function applyLightningReveal(code, room, round) {
+  const guessA = round.teamGuesses?.a?.value ?? 50
+  const guessB = round.teamGuesses?.b?.value ?? 50
+  const { a: ptsA, b: ptsB, winner } = lightningTeamScores(
+    guessA,
+    guessB,
+    round.targetCenter,
+  )
+
+  const scores = room.scores ?? { a: 0, b: 0 }
+  const nextScores = {
+    a: (scores.a ?? 0) + ptsA,
+    b: (scores.b ?? 0) + ptsB,
+  }
+
+  await update(roomRef(code), {
+    'round/phase': 'reveal',
+    'round/lightningWinner': winner,
+    'round/lightningPoints': { a: ptsA, b: ptsB },
+    'round/bandPoints': ptsA,
+    'round/betPoints': 0,
+    'round/betCorrect': false,
+    'round/phaseReadyAt': null,
+    'round/phaseEndsAt': null,
+    'round/nextRequested': null,
+    'round/submitRequested': null,
+    'scores/a': nextScores.a,
+    'scores/b': nextScores.b,
+  })
+}
+
+/** Lightning: both teams locked → reveal with team-distance scoring. */
+export async function beginLightningReveal(code) {
+  const snap = await get(roomRef(code))
+  if (!snap.exists()) return
+
+  const room = snap.val()
+  const round = room.round
+  if (!round || !isLightningRound(round) || !lightningBothTeamsLocked(round)) return
+
+  await applyLightningReveal(code, room, round)
+}
+
+async function finalizeLightningTeamGuess(code, room, round, team) {
+  const players = playersFromRoom(room)
+  const teamEligible = lightningTeamEligibleGuessers(players, round, team)
+  const subs = round.teamGuessSubmissions?.[team] ?? {}
+  const resolved = resolveGuessFromSubmissions(teamEligible, subs)
+  const teamGuess = {
+    guesserId: resolved.guesserId,
+    value: resolved.value,
+    averageUsed: resolved.averageUsed,
+  }
+
+  await update(roundRef(code), { [`teamGuesses/${team}`]: teamGuess })
+
+  const nextGuesses = { ...round.teamGuesses, [team]: teamGuess }
+  if (nextGuesses.a != null && nextGuesses.b != null) {
+    await applyLightningReveal(code, room, { ...round, teamGuesses: nextGuesses })
+  }
+}
+
+/** Lightning: per-team guess — averaged when 2+ guessers on a team confirm. */
+export async function submitLightningGuess(code, uid) {
+  const snap = await get(roomRef(code))
+  if (!snap.exists()) throw new Error('لا يمكنك التخمين الآن')
+
+  const room = snap.val()
+  const round = room.round
+  const player = room.players?.[uid]
+
+  if (!round || round.phase !== 'guessing' || !isLightningRound(round)) {
+    throw new Error('لا يمكنك التخمين الآن')
+  }
+  if (!player?.team || (player.team !== 'a' && player.team !== 'b')) {
+    throw new Error('لا يمكنك التخمين الآن')
+  }
+  if (uid === round.captains?.[player.team]) {
+    throw new Error('القائد لا يخمّن')
+  }
+  if (lightningTeamLocked(round, player.team)) {
+    throw new Error('انتهى تخمين فريقك')
+  }
+
+  const team = player.team
+  const teamSubs = round.teamGuessSubmissions?.[team] ?? {}
+  if (teamSubs[uid] != null) {
+    throw new Error('سبق تأكيد تخمينك')
+  }
+
+  const players = playersFromRoom(room)
+  const teamEligible = lightningTeamEligibleGuessers(players, round, team)
+  const dial = round.dials?.[uid] ?? 50
+
+  if (!usesAverageGuessing(teamEligible.length)) {
+    const teamGuess = { guesserId: uid, value: dial, averageUsed: false }
+    const nextGuesses = { ...round.teamGuesses, [team]: teamGuess }
+    await update(roundRef(code), { [`teamGuesses/${team}`]: teamGuess })
+    if (nextGuesses.a != null && nextGuesses.b != null) {
+      await applyLightningReveal(code, room, { ...round, teamGuesses: nextGuesses })
+    }
+    return
+  }
+
+  const nextTeamSubs = { ...teamSubs, [uid]: dial }
+  await update(roundRef(code), { [`teamGuessSubmissions/${team}/${uid}`]: dial })
+
+  if (teamEligible.every((p) => nextTeamSubs[p.id] != null)) {
+    const fresh = await get(roomRef(code))
+    if (!fresh.exists()) return
+    const data = fresh.val()
+    await finalizeLightningTeamGuess(code, data, data.round, team)
+  }
+}
+
+/** Host-only: lightning guess timeout — default 50 for teams without a lock. */
+export async function finalizeLightningGuessOnTimeout(code) {
+  const snap = await get(roomRef(code))
+  if (!snap.exists()) return
+
+  const room = snap.val()
+  const round = room.round
+  if (!round || round.phase !== 'guessing' || !isLightningRound(round)) return
+  if (lightningBothTeamsLocked(round)) {
+    await applyLightningReveal(code, room, round)
+    return
+  }
+
+  const players = playersFromRoom(room)
+  const nextGuesses = { ...round.teamGuesses }
+
+  for (const team of ['a', 'b']) {
+    if (nextGuesses[team] != null) continue
+    const teamEligible = lightningTeamEligibleGuessers(players, round, team)
+    const subs = round.teamGuessSubmissions?.[team] ?? {}
+    const resolved = resolveGuessFromSubmissions(teamEligible, subs)
+    nextGuesses[team] = {
+      guesserId: resolved.guesserId,
+      value: resolved.value,
+      averageUsed: resolved.averageUsed,
+    }
+  }
+
+  await applyLightningReveal(code, room, { ...round, teamGuesses: nextGuesses })
+}
+
 /** Captain-only: swap spectrum pair once per turn (clue phase, before hint submitted). */
 export async function swapCaptainSpectrum(code, uid) {
   const snap = await get(roomRef(code))
@@ -388,6 +836,8 @@ export async function swapCaptainSpectrum(code, uid) {
   if (
     !round ||
     round.phase !== 'clue' ||
+    round.roundType === 'category' ||
+    round.roundType === 'lightning' ||
     round.captainId !== uid ||
     round.spectrumSwapped ||
     round.clue?.trim() ||
@@ -447,65 +897,91 @@ export async function setDial(code, uid, value) {
   if (!snap.exists()) return
   const room = snap.val()
   if (!isEligibleGuesser(room, uid)) return
-  if (room.round?.guess != null) return
+  const round = room.round
+  if (isLightningRound(round)) {
+    const player = room.players?.[uid]
+    if (lightningTeamLocked(round, player?.team)) return
+    if (round.teamGuessSubmissions?.[player?.team]?.[uid] != null) return
+  } else {
+    if (round?.guess != null) return
+    if (round.guessSubmissions?.[uid] != null) return
+  }
   await set(dialRef(code, uid), clamped)
 }
 
-function submitRequestedRef(code) {
-  return ref(db, `game/${code}/round/submitRequested`)
-}
-
 /**
- * First submit wins — locks guess and moves to betting.
- *
- * Claims a tiny leaf node first (so dial writes don't starve a whole-room
- * transaction), then the winner performs a single plain update on the round.
+ * Confirm guess. Single guesser locks immediately; 2+ guessers collect
+ * confirmations and average them when all confirm or on timeout.
  */
 export async function submitGuess(code, uid) {
-  const pendingRef = submitRequestedRef(code)
+  const snap = await get(roomRef(code))
+  if (!snap.exists()) throw new Error('لا يمكنك التخمين الآن')
 
-  const claim = await runTransaction(pendingRef, (current) => {
-    if (current) return undefined
-    return uid
-  })
+  const room = snap.val()
+  const round = room.round
+  const player = room.players?.[uid]
 
-  if (!claim.committed) {
-    throw new Error('سبق أحد بالتأكيد أو انتهت مرحلة التخمين')
+  if (!round || round.phase !== 'guessing' || isLightningRound(round)) {
+    throw new Error('لا يمكنك التخمين الآن')
+  }
+  if (!player || player.team !== round.activeTeam || uid === round.captainId) {
+    throw new Error('لا يمكنك التخمين الآن')
+  }
+  if (round.guess != null) {
+    throw new Error('انتهت مرحلة التخمين')
   }
 
-  const snap = await get(roomRef(code))
-  const room = snap.exists() ? snap.val() : null
-  const round = room?.round
+  const players = playersFromRoom(room)
+  const eligible = eligibleGuessers(players, round.activeTeam, round.captainId)
+  const dial = round.dials?.[uid] ?? 50
 
-  if (!round || round.phase !== 'guessing' || round.guess != null) {
-    await remove(pendingRef).catch(() => {})
+  if (usesAverageGuessing(eligible.length)) {
+    if (round.guessSubmissions?.[uid] != null) {
+      throw new Error('سبق تأكيد تخمينك')
+    }
+
+    const nextSubs = { ...(round.guessSubmissions ?? {}), [uid]: dial }
+    await update(roundRef(code), { [`guessSubmissions/${uid}`]: dial })
+
+    if (eligible.every((p) => nextSubs[p.id] != null)) {
+      const resolved = resolveActiveTeamGuess(room, { ...round, guessSubmissions: nextSubs })
+      await advanceActiveTeamToBetting(code, room, resolved)
+    }
     return
   }
 
-  const player = room.players?.[uid]
-  if (!player || player.team !== round.activeTeam || uid === round.captainId) {
-    await remove(pendingRef).catch(() => {})
-    throw new Error('لا يمكنك التخمين الآن')
-  }
-
-  const dial = round.dials?.[uid] ?? 50
-  const points = scoreBand(dial, round.targetCenter)
-  const t = normalizeTimers(room.timers)
-
-  await update(roundRef(code), {
-    guesserId: uid,
+  const resolved = {
     guess: dial,
-    lastPoints: points,
-    phase: 'betting',
-    ...phaseTimerFields(t.guessSec),
-    submitRequested: null,
-    bet: null,
-    betLocked: null,
-    betLockedAt: null,
-  })
+    guesserId: uid,
+    guessAverageUsed: false,
+    lastPoints: scoreBand(dial, round.targetCenter),
+  }
+  await advanceActiveTeamToBetting(code, room, resolved)
 }
 
-/** Host-only: guess timer expired with no submit — uses lone remaining dial if only one. */
+/** Host-only: all multi-guessers confirmed — advance to betting. */
+export async function finalizeAverageGuessWhenReady(code) {
+  const snap = await get(roomRef(code))
+  if (!snap.exists()) return
+
+  const room = snap.val()
+  const round = room.round
+  if (!round || round.phase !== 'guessing' || isLightningRound(round) || round.guess != null) {
+    return
+  }
+
+  const players = playersFromRoom(room)
+  const eligible = eligibleGuessers(players, round.activeTeam, round.captainId)
+  if (!usesAverageGuessing(eligible.length)) return
+
+  const subs = round.guessSubmissions ?? {}
+  if (!eligible.every((p) => subs[p.id] != null)) return
+
+  const resolved = resolveActiveTeamGuess(room, round)
+  await advanceActiveTeamToBetting(code, room, resolved)
+}
+
+/** Host-only: guess timer expired — average confirmations if 2+ guessers. */
 export async function finalizeGuessOnTimeout(code) {
   const snap = await get(roomRef(code))
   if (!snap.exists()) return
@@ -514,34 +990,8 @@ export async function finalizeGuessOnTimeout(code) {
   const round = room.round
   if (!round || round.phase !== 'guessing' || round.guess != null) return
 
-  const t = normalizeTimers(room.timers)
-  const players = playersFromRoom(room)
-  const eligible = eligibleGuessers(players, round.activeTeam, round.captainId)
-  const activeDials = eligible
-    .map((p) => ({ id: p.id, value: round.dials?.[p.id] }))
-    .filter((d) => d.value != null)
-
-  let guess = 50
-  let guesserId = null
-  let lastPoints = 0
-
-  if (activeDials.length === 1) {
-    guess = activeDials[0].value
-    guesserId = activeDials[0].id
-    lastPoints = scoreBand(guess, round.targetCenter)
-  }
-
-  await update(roundRef(code), {
-    guess,
-    guesserId,
-    lastPoints,
-    phase: 'betting',
-    ...phaseTimerFields(t.guessSec),
-    submitRequested: null,
-    bet: null,
-    betLocked: null,
-    betLockedAt: null,
-  })
+  const resolved = resolveActiveTeamGuess(room, round)
+  await advanceActiveTeamToBetting(code, room, resolved)
 }
 
 function betRef(code) {
@@ -665,21 +1115,30 @@ export async function tryStartNextRound(code) {
     return false
   }
 
-  const usedSpectrums = data.usedSpectrums || {}
-  const prevCaptain = data.lastCaptain?.[nextTeam] ?? null
-  const { round: nextRound, usedSpectrums: nextUsed } = buildRoundSetup(
+  const pools = {
+    usedSpectrums: data.usedSpectrums || {},
+    usedCategories: data.usedCategories || {},
+    usedCategorySpectrums: data.usedCategorySpectrums || {},
+  }
+  const setup = buildRoundSetup(
     players,
     nextTeam,
-    usedSpectrums,
+    pools,
     data.timers,
-    prevCaptain,
+    data.lastCaptain ?? {},
     round.roundSeq ?? 0,
   )
 
+  const lastCaptainUpdate = isLightningRound(setup.round)
+    ? { 'lastCaptain/a': setup.round.captains.a, 'lastCaptain/b': setup.round.captains.b }
+    : { [`lastCaptain/${nextTeam}`]: setup.round.captainId }
+
   await update(roomRef(code), {
-    round: nextRound,
-    usedSpectrums: nextUsed,
-    [`lastCaptain/${nextTeam}`]: nextRound.captainId,
+    round: setup.round,
+    usedSpectrums: setup.usedSpectrums,
+    usedCategories: setup.usedCategories,
+    usedCategorySpectrums: setup.usedCategorySpectrums,
+    ...lastCaptainUpdate,
   })
   return true
 }
@@ -698,6 +1157,8 @@ export async function resetToLobby(code, uid, room) {
     ...teamNamesUpdate(names),
     scores: { a: 0, b: 0 },
     usedSpectrums: null,
+    usedCategories: null,
+    usedCategorySpectrums: null,
     lastCaptain: null,
     winner: null,
     round: null,

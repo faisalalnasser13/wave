@@ -1,8 +1,17 @@
 import { useEffect, useRef, useState } from 'react'
 import {
+  lightningBothTeamsLocked,
+  lightningCluesReady,
+  isLightningRound,
+} from '../lightningRound'
+import {
   beginGuessing,
+  beginLightningGuessing,
+  beginLightningReveal,
   finalizeClueOnTimeout,
+  finalizeAverageGuessWhenReady,
   finalizeGuessOnTimeout,
+  finalizeLightningGuessOnTimeout,
   shouldRunHostTimers,
 } from '../lib/game'
 
@@ -65,6 +74,28 @@ export function useHostCluePhase(code, room, userId) {
 
       const now = Date.now()
 
+      if (isLightningRound(round)) {
+        if (lightningCluesReady(round)) {
+          advancingRef.current = true
+          try {
+            await beginLightningGuessing(code)
+          } catch {
+            advancingRef.current = false
+          }
+          return
+        }
+
+        if (round.phaseEndsAt && now >= round.phaseEndsAt) {
+          advancingRef.current = true
+          try {
+            await beginLightningGuessing(code)
+          } catch {
+            advancingRef.current = false
+          }
+        }
+        return
+      }
+
       if (round.clueFinished) {
         advancingRef.current = true
         try {
@@ -102,7 +133,14 @@ export function useHostGuessingPhase(code, room, userId) {
 
   useEffect(() => {
     advancingRef.current = false
-  }, [room?.round?.phase, room?.round?.phaseEndsAt, room?.round?.guess])
+  }, [
+    room?.round?.phase,
+    room?.round?.phaseEndsAt,
+    room?.round?.guess,
+    room?.round?.guessSubmissions,
+    room?.round?.teamGuesses,
+    room?.round?.teamGuessSubmissions,
+  ])
 
   useEffect(() => {
     if (!runHost) return undefined
@@ -113,6 +151,32 @@ export function useHostGuessingPhase(code, room, userId) {
       if (!round || round.phase !== 'guessing' || advancingRef.current) return
 
       const now = Date.now()
+
+      if (isLightningRound(round)) {
+        if (lightningBothTeamsLocked(round)) {
+          advancingRef.current = true
+          try {
+            await beginLightningReveal(code)
+          } catch {
+            advancingRef.current = false
+          }
+          return
+        }
+
+        if (round.phaseEndsAt && now >= round.phaseEndsAt) {
+          advancingRef.current = true
+          try {
+            await finalizeLightningGuessOnTimeout(code)
+          } catch {
+            advancingRef.current = false
+          }
+        }
+        return
+      }
+
+      if (round.guess == null) {
+        await finalizeAverageGuessWhenReady(code).catch(() => {})
+      }
 
       if (round.phaseEndsAt && now >= round.phaseEndsAt && round.guess == null) {
         advancingRef.current = true

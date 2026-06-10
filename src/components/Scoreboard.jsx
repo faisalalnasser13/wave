@@ -1,10 +1,16 @@
-export default function Scoreboard({ scores, targetScore, teamNames, large = false }) {
+export default function Scoreboard({
+  scores,
+  targetScore,
+  teamNames,
+  large = false,
+  cardClass = 'border-neutral-200 bg-white',
+}) {
   const scoreClass = large ? 'text-4xl' : 'text-2xl'
   const labelA = teamNames?.a ?? 'الفريق أ'
   const labelB = teamNames?.b ?? 'الفريق ب'
 
   return (
-    <section className="rounded-xl border border-neutral-200 bg-white px-6 py-4 shadow-sm">
+    <section className={`rounded-xl border px-6 py-4 shadow-sm ${cardClass}`}>
       <p className="mb-3 text-center text-sm font-medium text-neutral-500">
         لوحة النتائج — أول فريق يصل {targetScore}
       </p>

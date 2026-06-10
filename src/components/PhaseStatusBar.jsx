@@ -1,12 +1,10 @@
+import { DEFAULT_THEME } from '../categoryThemes'
+import { isLightningRound } from '../lightningRound'
 import { useCountdown } from '../hooks/usePhaseTimer'
 import { getPhaseStatus } from '../lib/phaseInfo'
 
-const TONE_STYLES = {
-  violet: 'border-violet-200 bg-violet-50 text-violet-900',
-  amber: 'border-amber-200 bg-amber-50 text-amber-900',
-}
-
-export default function PhaseStatusBar({ round, room, players, userId }) {
+export default function PhaseStatusBar({ round, room, players, userId, theme = DEFAULT_THEME }) {
+  const lightning = isLightningRound(round)
   const status = getPhaseStatus(round, room, players, userId)
   const { remainingSec, expired } = useCountdown(
     status?.timerLabel ? round?.phaseEndsAt : null,
@@ -15,7 +13,8 @@ export default function PhaseStatusBar({ round, room, players, userId }) {
 
   if (!status) return null
 
-  const tone = TONE_STYLES[status.tone] ?? TONE_STYLES.violet
+  const tone =
+    status.tone === 'amber' ? theme.phaseAmber : theme.phaseViolet
 
   return (
     <section className={`sticky top-0 z-10 rounded-xl border px-4 py-3 shadow-sm ${tone}`}>
@@ -32,9 +31,11 @@ export default function PhaseStatusBar({ round, room, players, userId }) {
           <div className="shrink-0 text-center">
             <p className="text-[10px] font-medium opacity-75">{status.timerLabel}</p>
             <p
-              className={`text-3xl font-bold tabular-nums leading-none ${
-                expired ? 'text-red-600' : ''
-              }`}
+              className={`tabular-nums leading-none ${
+                lightning && theme.timerLarge
+                  ? theme.timerLarge
+                  : 'text-3xl font-bold'
+              } ${expired ? 'text-red-600' : ''}`}
             >
               {expired ? '0' : remainingSec}
             </p>

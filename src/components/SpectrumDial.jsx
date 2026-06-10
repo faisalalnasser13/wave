@@ -1,5 +1,6 @@
 import { motion, useMotionValue, useTransform } from 'framer-motion'
 import { memo, useCallback, useEffect, useRef } from 'react'
+import { AVERAGE_MARKER_COLOR } from '../lib/guessAverage'
 import { getPlayerColor } from '../lib/playerColors'
 import { bandStyles } from '../lib/scoring'
 import { ScoreLegend, SpectrumAxis, TargetBands } from './spectrumShared'
@@ -12,13 +13,19 @@ function pointerToValue(clientX, trackEl) {
   return Math.max(0, Math.min(100, Math.round((fromRight / rect.width) * 100)))
 }
 
-function HairpinStem({ pin, border }) {
+function HairpinStem({ pin, border, tall = false }) {
   return (
     <div className="relative h-full w-full">
       <div
-        className={`absolute left-1/2 top-0 h-2.5 w-2.5 -translate-x-1/2 rounded-t-full border-2 border-b-0 ${border}`}
+        className={`absolute left-1/2 top-0 -translate-x-1/2 rounded-t-full border-2 border-b-0 ${border} ${
+          tall ? 'h-3.5 w-3.5' : 'h-2.5 w-2.5'
+        }`}
       />
-      <div className={`absolute bottom-0 left-1/2 top-2 w-1 -translate-x-1/2 rounded-full ${pin}`} />
+      <div
+        className={`absolute bottom-0 left-1/2 -translate-x-1/2 rounded-full ${pin} ${
+          tall ? 'top-0 w-1.5' : 'top-2 w-1'
+        }`}
+      />
     </div>
   )
 }
@@ -37,8 +44,33 @@ function DragHairpin({ motionValue, color }) {
   )
 }
 
+/** Taller pin for averaged multi-guesser position. */
+export function AverageHairpinMarker({ value, animate = false }) {
+  const color = AVERAGE_MARKER_COLOR
+  if (animate) {
+    return (
+      <motion.div
+        className="absolute bottom-0 top-0 w-[12px] translate-x-1/2"
+        initial={false}
+        animate={{ right: `${value}%` }}
+        transition={{ type: 'spring', stiffness: 480, damping: 34, mass: 0.55 }}
+      >
+        <HairpinStem pin={color.pin} border={color.border} tall />
+      </motion.div>
+    )
+  }
+  return (
+    <div
+      className="absolute bottom-0 top-0 w-[12px] translate-x-1/2"
+      style={{ right: `${value}%` }}
+    >
+      <HairpinStem pin={color.pin} border={color.border} tall />
+    </div>
+  )
+}
+
 /** Used on reveal screen — optional spring for one-shot placement. */
-export function HairpinMarker({ value, color, animate = false }) {
+export function HairpinMarker({ value, color, animate = false, tall = false }) {
   const pin = color?.pin ?? 'bg-violet-600'
   const border = color?.border ?? 'border-violet-600'
 
@@ -50,17 +82,17 @@ export function HairpinMarker({ value, color, animate = false }) {
         animate={{ right: `${value}%` }}
         transition={{ type: 'spring', stiffness: 480, damping: 34, mass: 0.55 }}
       >
-        <HairpinStem pin={pin} border={border} />
+        <HairpinStem pin={pin} border={border} tall={tall} />
       </motion.div>
     )
   }
 
   return (
     <div
-      className="absolute bottom-0 top-0 w-[10px] translate-x-1/2"
+      className={`absolute bottom-0 top-0 translate-x-1/2 ${tall ? 'w-[12px]' : 'w-[10px]'}`}
       style={{ right: `${value}%` }}
     >
-      <HairpinStem pin={pin} border={border} />
+      <HairpinStem pin={pin} border={border} tall={tall} />
     </div>
   )
 }
@@ -89,6 +121,7 @@ function SpectrumDial({
   targetCenter,
   showTarget,
   markers = [],
+  averageMarkers = [],
   selfId,
   onDialChange,
 }) {
@@ -194,6 +227,9 @@ function SpectrumDial({
               <RemoteHairpin key={m.id} value={m.value} color={getPlayerColor(m.id)} />
             ),
           )}
+          {averageMarkers.map((m) => (
+            <AverageHairpinMarker key={m.id} value={m.value} />
+          ))}
         </div>
       </div>
 
