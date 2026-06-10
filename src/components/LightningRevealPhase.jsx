@@ -66,6 +66,7 @@ export default function LightningRevealPhase({
         scores={scores}
         targetScore={targetScore}
         teamNames={room.teamNames}
+        players={players}
         large
         cardClass={theme.card}
       />

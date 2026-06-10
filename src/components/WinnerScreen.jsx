@@ -1,9 +1,10 @@
+import GameStatsTable from './GameStatsTable'
 import HostMenuBar from './HostMenuBar'
 import { PageShell } from './ui'
 import { getScores, getTargetScore, teamDisplay } from '../lib/game'
 import { getTeamColors } from '../lib/teamColors'
 
-export default function WinnerScreen({ code, room, userId, isHost, onError }) {
+export default function WinnerScreen({ code, room, players = [], userId, isHost, onError }) {
   const scores = getScores(room)
   const targetScore = getTargetScore(room)
   const winner = room.winner
@@ -47,6 +48,8 @@ export default function WinnerScreen({ code, room, userId, isHost, onError }) {
           </p>
         </div>
       </div>
+
+      <GameStatsTable room={room} players={players} />
 
       {!isHost && (
         <p className="text-center text-sm text-neutral-500">بانتظار المضيف للعودة للردهة…</p>

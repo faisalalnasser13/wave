@@ -31,6 +31,7 @@ import {
   lightningTeamScores,
 } from '../lightningRound'
 import { averageDialValues, usesAverageGuessing } from './guessAverage'
+import { collectRevealStatsUpdate } from './playerStats'
 import { SPECTRUMS } from '../words'
 import { BUILD_INFO } from '../buildInfo'
 
@@ -159,7 +160,7 @@ function resolveActiveTeamGuess(room, round) {
 
 async function advanceActiveTeamToBetting(code, room, resolved) {
   const t = normalizeTimers(room.timers)
-  await update(roundRef(code), {
+  const updates = {
     guess: resolved.guess,
     guesserId: resolved.guesserId,
     guessAverageUsed: resolved.guessAverageUsed,
@@ -170,7 +171,13 @@ async function advanceActiveTeamToBetting(code, room, resolved) {
     bet: null,
     betLocked: null,
     betLockedAt: null,
-  })
+  }
+
+  if (resolved.guesserId && !resolved.guessAverageUsed && resolved.guess != null) {
+    updates[`guessSubmissions/${resolved.guesserId}`] = resolved.guess
+  }
+
+  await update(roundRef(code), updates)
 }
 
 function teamPlayersSorted(players, team) {
@@ -573,7 +580,18 @@ export async function setPlayerTeam(code, uid, team) {
   }
 }
 
-export async function setLobbySettings(code, { timers, targetScore }) {
+export async function setLobbySettings(code, uid, { timers, targetScore }) {
+  const snap = await get(roomRef(code))
+  if (!snap.exists()) throw new Error('الغرفة غير موجودة')
+
+  const room = snap.val()
+  if (room.status !== 'lobby') {
+    throw new Error('لا يمكن تغيير الإعدادات بعد بدء اللعبة')
+  }
+  if (!room.players?.[uid]?.isHost) {
+    throw new Error('المضيف فقط')
+  }
+
   const updates = {}
   if (timers != null) updates.timers = normalizeTimers(timers)
   if (targetScore != null) updates.targetScore = normalizeTargetScore(targetScore)
@@ -582,8 +600,8 @@ export async function setLobbySettings(code, { timers, targetScore }) {
 }
 
 /** @deprecated use setLobbySettings */
-export async function setRoomTimers(code, timers) {
-  await setLobbySettings(code, { timers })
+export async function setRoomTimers(code, uid, timers) {
+  await setLobbySettings(code, uid, { timers })
 }
 
 export async function startGame(code) {
@@ -621,6 +639,7 @@ export async function startGame(code) {
     status: 'playing',
     requiredClientVersion: BUILD_INFO.version,
     scores: { a: 0, b: 0 },
+    playerStats: {},
     usedSpectrums: setup.usedSpectrums,
     usedCategories: setup.usedCategories,
     usedCategorySpectrums: setup.usedCategorySpectrums,
@@ -757,6 +776,15 @@ async function applyLightningReveal(code, room, round) {
     updates['scores/a'] = nextScores.a
     updates['scores/b'] = nextScores.b
   }
+
+  Object.assign(
+    updates,
+    collectRevealStatsUpdate(room, {
+      ...round,
+      lightningPoints: { a: ptsA, b: ptsB },
+      bandPoints: ptsA,
+    }),
+  )
 
   await update(roomRef(code), updates)
 }
@@ -1135,6 +1163,7 @@ export async function tryBeginReveal(code) {
     'round/nextRequested': null,
     'scores/a': nextScores.a,
     'scores/b': nextScores.b,
+    ...collectRevealStatsUpdate(data, { ...round, bandPoints }),
   })
   return true
 }
@@ -1257,6 +1286,7 @@ export async function resetToLobby(code, uid, room) {
     lastCaptain: null,
     winner: null,
     round: null,
+    playerStats: null,
   }
 
   await update(roomRef(code), updates)

@@ -201,6 +201,7 @@ export default function Game() {
         <WinnerScreen
           code={code}
           room={room}
+          players={players}
           userId={user.uid}
           isHost={isHost}
           onError={setError}

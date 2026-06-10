@@ -50,6 +50,7 @@ export default function BettingPhase({
           guess={round.guess}
           guesserId={round.guesserId}
           submissionMarkers={submissionMarkers}
+          players={players}
           activeTeam={round.activeTeam}
           guessAverageUsed={round.guessAverageUsed}
           targetCenter={round.targetCenter}

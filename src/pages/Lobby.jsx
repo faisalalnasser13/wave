@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import TimerSettings from '../components/TimerSettings'
 import VersionNotice from '../components/VersionNotice'
@@ -145,15 +145,21 @@ export default function Lobby() {
     }
   }
 
-  async function handleSettingsChange({ timers: nextTimers, targetScore: nextTargetScore }) {
-    if (!isHost) return
-    setError(null)
-    try {
-      await setLobbySettings(code, { timers: nextTimers, targetScore: nextTargetScore })
-    } catch (err) {
-      setError(err.message)
-    }
-  }
+  const handleSettingsChange = useCallback(
+    async ({ timers: nextTimers, targetScore: nextTargetScore }) => {
+      if (!isHost) return
+      setError(null)
+      try {
+        await setLobbySettings(code, user.uid, {
+          timers: nextTimers,
+          targetScore: nextTargetScore,
+        })
+      } catch (err) {
+        setError(err.message)
+      }
+    },
+    [isHost, code, user.uid],
+  )
 
   async function handleStart() {
     if (!isHost || !canStart) return

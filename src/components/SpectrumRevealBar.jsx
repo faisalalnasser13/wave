@@ -1,6 +1,6 @@
 import { motion } from 'framer-motion'
 import { averageMarkerColorForTeam } from '../lib/guessAverage'
-import { getGuesserMarkerColor } from '../lib/teamColors'
+import { assignGuesserMarkerColors, getGuesserMarkerColor } from '../lib/teamColors'
 import { bandStyles } from '../lib/scoring'
 import { AverageHairpinMarker, HairpinMarker } from './SpectrumDial'
 import { ScoreLegend, SpectrumAxis, TargetBands } from './spectrumShared'
@@ -26,28 +26,30 @@ export default function SpectrumRevealBar({
   showTarget = false,
   animateTarget = false,
   guessAverageUsed = false,
+  players = [],
 }) {
   const bands = showTarget && targetCenter != null ? bandStyles(targetCenter) : []
+
+  const fallbackSinglePin =
+    !guessAverageUsed && guess != null && guesserId
+      ? assignGuesserMarkerColors([
+          {
+            value: guess,
+            guesserId,
+            name: players.find((p) => p.id === guesserId)?.name ?? '—',
+            team:
+              players.find((p) => p.id === guesserId)?.team ??
+              (activeTeam === 'a' || activeTeam === 'b' ? activeTeam : null),
+          },
+        ])
+      : []
 
   const individualPins =
     submissionMarkers.length > 0
       ? submissionMarkers
       : markers?.length > 0
         ? markers.filter((m) => !m.averageUsed)
-        : !guessAverageUsed && guess != null
-          ? [
-              {
-                value: guess,
-                guesserId,
-                name: null,
-                team: activeTeam,
-                color:
-                  activeTeam === 'a' || activeTeam === 'b'
-                    ? getGuesserMarkerColor(activeTeam, 0)
-                    : undefined,
-              },
-            ]
-          : []
+        : fallbackSinglePin
 
   const averagePins =
     averageMarkers.length > 0
@@ -125,18 +127,18 @@ export default function SpectrumRevealBar({
       {hasPins && (
         <div className="flex flex-wrap justify-center gap-x-4 gap-y-1">
           {individualPins.map((m, i) => {
-            if (!m.name && !m.guesserId) return null
             const c =
               m.color ??
               (m.team === 'a' || m.team === 'b'
                 ? getGuesserMarkerColor(m.team, 0)
                 : null)
+            const label = m.name?.trim() || '—'
             return (
               <span
                 key={m.guesserId ?? i}
                 className={`text-sm font-semibold ${c?.text ?? 'text-neutral-700'}`}
               >
-                {m.name ?? '—'}
+                {label}
               </span>
             )
           })}
