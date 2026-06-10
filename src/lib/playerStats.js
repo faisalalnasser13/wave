@@ -99,21 +99,26 @@ export function collectRevealStatsUpdate(room, round) {
   return updates
 }
 
-/** Rows for the end-game stats table. */
+/** Rows for the end-game stats table, highest total first. */
 export function buildPlayerStatsRows(players, room) {
   const stats = room?.playerStats ?? {}
 
   return (players ?? [])
     .filter((p) => p.team === 'a' || p.team === 'b')
+    .map((p) => {
+      const hintPoints = stats[p.id]?.hintPoints ?? 0
+      const markerPoints = stats[p.id]?.markerPoints ?? 0
+      return {
+        id: p.id,
+        name: p.name ?? '—',
+        team: p.team,
+        hintPoints,
+        markerPoints,
+        totalPoints: hintPoints + markerPoints,
+      }
+    })
     .sort((a, b) => {
-      if (a.team !== b.team) return a.team === 'a' ? -1 : 1
+      if (b.totalPoints !== a.totalPoints) return b.totalPoints - a.totalPoints
       return (a.name ?? '').localeCompare(b.name ?? '', 'ar')
     })
-    .map((p) => ({
-      id: p.id,
-      name: p.name ?? '—',
-      team: p.team,
-      hintPoints: stats[p.id]?.hintPoints ?? 0,
-      markerPoints: stats[p.id]?.markerPoints ?? 0,
-    }))
 }

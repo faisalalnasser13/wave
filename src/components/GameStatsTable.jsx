@@ -5,8 +5,19 @@ export default function GameStatsTable({ room, players }) {
   const rows = buildPlayerStatsRows(players, room)
   if (rows.length === 0) return null
 
+  const topPlayer = rows[0]
+
   return (
     <section className="overflow-hidden rounded-xl border border-neutral-200 bg-white">
+      {topPlayer && (
+        <div className="border-b border-violet-100 bg-gradient-to-b from-violet-50 to-white px-4 py-4 text-center">
+          <p className="text-xs font-medium text-violet-600">أفضل لاعب</p>
+          <p className="mt-1 text-lg font-bold text-violet-900">
+            <span aria-hidden="true">🥈 </span>
+            {topPlayer.name}
+          </p>
+        </div>
+      )}
       <h2 className="border-b border-neutral-100 bg-neutral-50 px-4 py-3 text-center text-sm font-bold text-neutral-800">
         إحصائيات اللاعبين
       </h2>
