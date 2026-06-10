@@ -1,3 +1,5 @@
+import { getTeamColors } from '../lib/teamColors'
+
 export default function Scoreboard({
   scores,
   targetScore,
@@ -17,11 +19,11 @@ export default function Scoreboard({
       <div className="flex justify-center gap-12 sm:gap-16">
         <div className="text-center">
           <p className="text-sm text-neutral-500">{labelA}</p>
-          <p className={`${scoreClass} font-bold text-sky-700`}>{scores.a}</p>
+          <p className={`${scoreClass} font-bold ${getTeamColors('a').score}`}>{scores.a}</p>
         </div>
         <div className="text-center">
           <p className="text-sm text-neutral-500">{labelB}</p>
-          <p className={`${scoreClass} font-bold text-rose-700`}>{scores.b}</p>
+          <p className={`${scoreClass} font-bold ${getTeamColors('b').score}`}>{scores.b}</p>
         </div>
       </div>
     </section>

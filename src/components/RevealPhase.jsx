@@ -1,11 +1,13 @@
+import { useMemo } from 'react'
 import { motion } from 'framer-motion'
 import { DEFAULT_THEME } from '../categoryThemes'
+import { activeTeamSubmissionMarkers } from '../lib/guessAverage'
+import { getGuesserMarkerColor } from '../lib/teamColors'
 import BetButtons from './BetButtons'
 import SpectrumRevealBar from './SpectrumRevealBar'
 import Scoreboard from './Scoreboard'
 import { Button } from './ui'
 import { getOpposingTeam, getScores, getTargetScore, requestNextRound, teamDisplay } from '../lib/game'
-import { getPlayerColor } from '../lib/playerColors'
 
 export default function RevealPhase({
   code,
@@ -25,6 +27,10 @@ export default function RevealPhase({
   const bandPoints = round.bandPoints ?? round.lastPoints ?? 0
   const betPoints = round.betPoints ?? 0
   const guesser = players.find((p) => p.id === round.guesserId)
+  const submissionMarkers = useMemo(
+    () => activeTeamSubmissionMarkers(players, round),
+    [players, round],
+  )
 
   async function handleContinue() {
     setBusy(true)
@@ -64,6 +70,8 @@ export default function RevealPhase({
           right={spectrum.right}
           guess={round.guess}
           guesserId={round.guesserId}
+          submissionMarkers={submissionMarkers}
+          activeTeam={round.activeTeam}
           guessAverageUsed={round.guessAverageUsed}
           targetCenter={round.targetCenter}
           showTarget
@@ -85,7 +93,10 @@ export default function RevealPhase({
             <span className="text-sm text-neutral-500"> — متوسط التأكيدات</span>
           )}
           {guesser && !round.guessAverageUsed && (
-            <span className={`text-sm ${getPlayerColor(guesser.id).text}`}> — {guesser.name}</span>
+            <span className={`text-sm ${getGuesserMarkerColor(round.activeTeam, 0).text}`}>
+              {' '}
+              — {guesser.name}
+            </span>
           )}
           {!guesser && round.guess != null && round.lastPoints === 0 && !round.clue?.trim() && (
             <span className="text-sm text-neutral-500"> — بدون تلميح</span>

@@ -341,6 +341,7 @@ export default function Game() {
           spectrum={spectrum}
           room={room}
           me={me}
+          players={players}
           onError={setError}
           theme={roundTheme}
         />

@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { setPlayerTeam, teamDisplay } from '../lib/game'
+import { getTeamColors } from '../lib/teamColors'
 import { Button } from './ui'
 
 export default function TeamSwitcher({ code, userId, team, room, compact = false, onTeamChange }) {
@@ -22,14 +23,14 @@ export default function TeamSwitcher({ code, userId, team, room, compact = false
       <div className="grid grid-cols-2 gap-2">
         <Button
           variant={team === 'a' ? 'teamA' : 'secondary'}
-          className={`!min-h-11 ${team === 'a' ? 'ring-2 ring-sky-400' : ''}`}
+          className={`!min-h-11 ${team === 'a' ? getTeamColors('a').pickRing : ''}`}
           onClick={() => pickTeam('a')}
         >
           {teamDisplay('a', room)}
         </Button>
         <Button
           variant={team === 'b' ? 'teamB' : 'secondary'}
-          className={`!min-h-11 ${team === 'b' ? 'ring-2 ring-rose-400' : ''}`}
+          className={`!min-h-11 ${team === 'b' ? getTeamColors('b').pickRing : ''}`}
           onClick={() => pickTeam('b')}
         >
           {teamDisplay('b', room)}

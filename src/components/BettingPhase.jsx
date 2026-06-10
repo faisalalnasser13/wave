@@ -1,5 +1,6 @@
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import { DEFAULT_THEME } from '../categoryThemes'
+import { activeTeamSubmissionMarkers } from '../lib/guessAverage'
 import BetButtons from './BetButtons'
 import { ClueDisplay } from './CluePhase'
 import SpectrumRevealBar from './SpectrumRevealBar'
@@ -11,10 +12,15 @@ export default function BettingPhase({
   spectrum,
   room,
   me,
+  players,
   onError,
   theme = DEFAULT_THEME,
 }) {
   const [busy, setBusy] = useState(false)
+  const submissionMarkers = useMemo(
+    () => activeTeamSubmissionMarkers(players ?? [], round),
+    [players, round],
+  )
   const opposing = getOpposingTeam(room)
   const onOpposingTeam = me?.team === opposing
   const chosen = round.bet?.direction ?? null
@@ -49,6 +55,8 @@ export default function BettingPhase({
           right={spectrum.right}
           guess={round.guess}
           guesserId={round.guesserId}
+          submissionMarkers={submissionMarkers}
+          activeTeam={round.activeTeam}
           guessAverageUsed={round.guessAverageUsed}
           targetCenter={round.targetCenter}
           showTarget={false}

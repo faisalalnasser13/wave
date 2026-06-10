@@ -1,5 +1,10 @@
+import { useMemo } from 'react'
 import { motion } from 'framer-motion'
 import { DEFAULT_THEME } from '../categoryThemes'
+import {
+  lightningAverageMarkerValues,
+  lightningSubmissionMarkers,
+} from '../lib/guessAverage'
 import SpectrumRevealBar from './SpectrumRevealBar'
 import Scoreboard from './Scoreboard'
 import { Button } from './ui'
@@ -9,7 +14,7 @@ import {
   requestNextRound,
   teamDisplay,
 } from '../lib/game'
-import { getPlayerColor } from '../lib/playerColors'
+import { getGuesserMarkerColor } from '../lib/teamColors'
 
 export default function LightningRevealPhase({
   code,
@@ -28,17 +33,14 @@ export default function LightningRevealPhase({
   const captainA = players.find((p) => p.id === round.captains?.a)
   const captainB = players.find((p) => p.id === round.captains?.b)
 
-  const markers = ['a', 'b']
-    .map((team) => {
-      const g = round.teamGuesses?.[team]
-      if (!g || g.value == null) return null
-      return {
-        value: g.value,
-        guesserId: g.guesserId ?? `team-${team}`,
-        averageUsed: Boolean(g.averageUsed),
-      }
-    })
-    .filter(Boolean)
+  const submissionMarkers = useMemo(
+    () => lightningSubmissionMarkers(players, round),
+    [players, round],
+  )
+  const averageMarkers = useMemo(
+    () => lightningAverageMarkerValues(round),
+    [round],
+  )
 
   async function handleContinue() {
     setBusy(true)
@@ -100,7 +102,8 @@ export default function LightningRevealPhase({
         <SpectrumRevealBar
           left={spectrum.left}
           right={spectrum.right}
-          markers={markers}
+          submissionMarkers={submissionMarkers}
+          averageMarkers={averageMarkers}
           targetCenter={round.targetCenter}
           showTarget
           animateTarget
@@ -127,7 +130,7 @@ export default function LightningRevealPhase({
                 <span className="text-sm text-neutral-400"> — متوسط الفريق</span>
               )}
               {guesser && !g?.averageUsed && (
-                <span className={`text-sm ${getPlayerColor(guesser.id).text}`}>
+                <span className={`text-sm ${getGuesserMarkerColor(team, 0).text}`}>
                   {' '}
                   — {guesser.name}
                 </span>

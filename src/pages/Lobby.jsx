@@ -18,6 +18,11 @@ import {
   teamDisplay,
 } from '../lib/game'
 import { isValidRoomCode, normalizeRoomCode } from '../lib/roomCode'
+import {
+  getTeamColors,
+  playerNameClasses,
+  playerTeamLabelClasses,
+} from '../lib/teamColors'
 import { getSavedPlayerName, rememberPlayerName } from '../lib/playerName'
 
 function teamLabel(team, room) {
@@ -247,13 +252,15 @@ export default function Lobby() {
               key={player.id}
               className="flex min-h-14 items-center justify-between rounded-xl border border-neutral-200 bg-white px-4 py-3"
             >
-              <span className="font-medium">
+              <span className={player.team ? playerNameClasses(player.team) : 'font-medium'}>
                 {player.name}
                 {player.isHost && (
                   <span className="mr-2 text-sm text-violet-600">(المضيف)</span>
                 )}
               </span>
-              <span className="text-sm text-neutral-500">{teamLabel(player.team, room)}</span>
+              <span className={playerTeamLabelClasses(player.team)}>
+                {teamLabel(player.team, room)}
+              </span>
             </li>
           ))}
         </ul>
@@ -265,7 +272,7 @@ export default function Lobby() {
           <div className="grid grid-cols-2 gap-3">
             <Button
               variant={me.team === 'a' ? 'teamA' : 'secondary'}
-              className={me.team === 'a' ? 'ring-2 ring-sky-400' : ''}
+              className={me.team === 'a' ? getTeamColors('a').pickRing : ''}
               onClick={() => pickTeam('a')}
               disabled={busy}
             >
@@ -273,7 +280,7 @@ export default function Lobby() {
             </Button>
             <Button
               variant={me.team === 'b' ? 'teamB' : 'secondary'}
-              className={me.team === 'b' ? 'ring-2 ring-rose-400' : ''}
+              className={me.team === 'b' ? getTeamColors('b').pickRing : ''}
               onClick={() => pickTeam('b')}
               disabled={busy}
             >

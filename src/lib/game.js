@@ -158,7 +158,6 @@ async function advanceActiveTeamToBetting(code, room, resolved) {
     lastPoints: resolved.lastPoints,
     phase: 'betting',
     ...phaseTimerFields(t.guessSec),
-    guessSubmissions: null,
     submitRequested: null,
     bet: null,
     betLocked: null,

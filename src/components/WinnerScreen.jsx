@@ -1,6 +1,7 @@
 import HostMenuBar from './HostMenuBar'
 import { PageShell } from './ui'
 import { getScores, getTargetScore, teamDisplay } from '../lib/game'
+import { getTeamColors } from '../lib/teamColors'
 
 export default function WinnerScreen({ code, room, userId, isHost, onError }) {
   const scores = getScores(room)
@@ -32,7 +33,7 @@ export default function WinnerScreen({ code, room, userId, isHost, onError }) {
         <div className="text-center">
           <p className="text-sm text-neutral-500">{teamDisplay('a', room)}</p>
           <p
-            className={`text-3xl font-bold ${winner === 'a' ? 'text-sky-700' : 'text-neutral-400'}`}
+            className={`text-3xl font-bold ${winner === 'a' ? getTeamColors('a').score : 'text-neutral-400'}`}
           >
             {scores.a}
           </p>
@@ -40,7 +41,7 @@ export default function WinnerScreen({ code, room, userId, isHost, onError }) {
         <div className="text-center">
           <p className="text-sm text-neutral-500">{teamDisplay('b', room)}</p>
           <p
-            className={`text-3xl font-bold ${winner === 'b' ? 'text-rose-700' : 'text-neutral-400'}`}
+            className={`text-3xl font-bold ${winner === 'b' ? getTeamColors('b').score : 'text-neutral-400'}`}
           >
             {scores.b}
           </p>
