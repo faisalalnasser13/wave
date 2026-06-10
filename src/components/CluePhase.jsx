@@ -10,14 +10,12 @@ export function CaptainClueInput({
 }) {
   const [clue, setClue] = useState('')
   const placeholder = cluePlaceholder ?? 'مثال: ثلج'
-  const helper = categoryLabel
-    ? `كلمة واحدة من فئة «${categoryLabel}» — يظهر التلميح للجميع بعد «انتهيت»`
-    : 'سيظهر التلميح للجميع بعد الضغط على «انتهيت»'
-
   return (
     <div className="flex flex-col gap-3">
       <label className="flex flex-col gap-2">
-        <span className="text-sm font-medium text-neutral-700">تلميحك (كلمة واحدة)</span>
+        <span className="text-sm font-medium text-neutral-700">
+          {categoryLabel ? `تلميح · ${categoryLabel}` : 'تلميح'}
+        </span>
         <input
           className={`min-h-14 w-full rounded-xl border border-neutral-300 bg-white px-4 text-lg outline-none focus:ring-2 ${theme.inputFocus}`}
           value={clue}
@@ -27,7 +25,6 @@ export function CaptainClueInput({
           autoComplete="off"
         />
       </label>
-      <p className="text-center text-xs text-neutral-500">{helper}</p>
       <button
         type="button"
         className={`min-h-14 w-full rounded-xl px-6 text-lg font-semibold transition active:scale-[0.98] disabled:opacity-50 ${theme.primaryBtn}`}
@@ -44,9 +41,8 @@ export function ClueDisplay({ clue, visible, theme = DEFAULT_THEME }) {
   if (!visible || !clue?.trim()) return null
 
   return (
-    <div className={`rounded-xl px-4 py-4 text-center ${theme.clueBanner}`}>
-      <p className={`text-sm ${theme.clueBannerLabel}`}>التلميح</p>
-      <p className="mt-1 text-2xl font-bold">{clue}</p>
+    <div className={`rounded-xl px-4 py-5 text-center ${theme.clueBanner}`}>
+      <p className="text-3xl font-bold leading-snug">{clue}</p>
     </div>
   )
 }

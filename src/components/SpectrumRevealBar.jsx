@@ -9,11 +9,7 @@ export function GuessMarker({ value, guesserId, color, team, animate = false }) 
   const pinColor =
     color ??
     (team === 'a' || team === 'b' ? getGuesserMarkerColor(team, 0) : getGuesserMarkerColor('a', 0))
-  return (
-    <div className="pointer-events-none absolute inset-0">
-      <HairpinMarker value={value} color={pinColor} animate={animate} />
-    </div>
-  )
+  return <HairpinMarker value={value} color={pinColor} animate={animate} />
 }
 
 /** White bar with locked guess(es); optional animated target reveal. */
@@ -68,40 +64,33 @@ export default function SpectrumRevealBar({
 
   const hasPins = individualPins.length > 0 || averagePins.length > 0
 
+  const pinLayer = (
+    <>
+      {individualPins.map((m, i) => (
+        <GuessMarker
+          key={m.guesserId ?? i}
+          value={m.value}
+          guesserId={m.guesserId}
+          color={m.color}
+          team={m.team}
+          animate={animateTarget}
+        />
+      ))}
+      {averagePins.map((m) => (
+        <AverageHairpinMarker
+          key={m.id}
+          value={m.value}
+          team={m.team}
+          animate={animateTarget}
+        />
+      ))}
+    </>
+  )
+
   return (
     <SpectrumAxis left={left} right={right}>
       <div className="relative h-16">
         <div className="absolute inset-x-0 bottom-0 top-4 overflow-hidden rounded-full bg-white shadow-inner ring-1 ring-inset ring-neutral-200">
-          {hasPins && (
-            <motion.div
-              className="absolute inset-0"
-              initial={animateTarget ? { opacity: 0 } : false}
-              animate={{ opacity: 1 }}
-              transition={{ duration: 0.35, ease: 'easeOut' }}
-            >
-              <div className="pointer-events-none absolute inset-x-0 bottom-0 top-0">
-                {individualPins.map((m, i) => (
-                  <GuessMarker
-                    key={m.guesserId ?? i}
-                    value={m.value}
-                    guesserId={m.guesserId}
-                    color={m.color}
-                    team={m.team}
-                    animate={animateTarget}
-                  />
-                ))}
-                {averagePins.map((m) => (
-                  <AverageHairpinMarker
-                    key={m.id}
-                    value={m.value}
-                    team={m.team}
-                    animate={animateTarget}
-                  />
-                ))}
-              </div>
-            </motion.div>
-          )}
-
           {showTarget &&
             (animateTarget ? (
               <motion.div
@@ -118,23 +107,19 @@ export default function SpectrumRevealBar({
             ))}
         </div>
 
-        {!animateTarget && hasPins && (
-          <div className="pointer-events-none absolute inset-x-0 bottom-0 top-0">
-            {individualPins.map((m, i) => (
-              <div key={m.guesserId ?? i} className="absolute inset-x-0 bottom-0 top-0">
-                <GuessMarker
-                  value={m.value}
-                  guesserId={m.guesserId}
-                  color={m.color}
-                  team={m.team}
-                />
-              </div>
-            ))}
-            {averagePins.map((m) => (
-              <AverageHairpinMarker key={m.id} value={m.value} team={m.team} />
-            ))}
-          </div>
-        )}
+        {hasPins &&
+          (animateTarget ? (
+            <motion.div
+              className="pointer-events-none absolute inset-x-0 bottom-0 top-0"
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              transition={{ duration: 0.35, ease: 'easeOut' }}
+            >
+              {pinLayer}
+            </motion.div>
+          ) : (
+            <div className="pointer-events-none absolute inset-x-0 bottom-0 top-0">{pinLayer}</div>
+          ))}
       </div>
 
       {hasPins && (

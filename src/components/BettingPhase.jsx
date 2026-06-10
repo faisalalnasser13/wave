@@ -39,12 +39,6 @@ export default function BettingPhase({
     }
   }
 
-  const prompt = onOpposingTeam
-    ? betPlaced
-      ? 'تم اختيار الاتجاه'
-      : 'راهن: إلى أي جهة يقع الهدف؟'
-    : 'الفريق المنافس يراهن على اتجاه الهدف'
-
   return (
     <>
       <ClueDisplay clue={round.clue} visible={hasClue} theme={theme} />
@@ -64,7 +58,6 @@ export default function BettingPhase({
       </section>
 
       <section className="flex flex-col gap-2">
-        <p className="text-center text-sm font-medium text-neutral-600">{prompt}</p>
         <BetButtons
           spectrum={spectrum}
           chosen={chosen}

@@ -1,5 +1,8 @@
-/** roundSeq values that become lightning rounds — keep disjoint from CATEGORY_ROUND_NUMBERS */
-export const LIGHTNING_ROUND_NUMBERS = [8]
+/** roundSeq values that become duel rounds — keep disjoint from CATEGORY_ROUND_NUMBERS */
+export const LIGHTNING_ROUND_NUMBERS = [2]
+
+/** Player-facing name for lightning / duel rounds */
+export const DUEL_ROUND_LABEL = 'مبارزة'
 
 export const LIGHTNING_POINTS = 2
 
