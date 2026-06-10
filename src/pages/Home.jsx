@@ -6,6 +6,7 @@ import { useAuth } from '../hooks/useAuth'
 import { useVersionCheck } from '../hooks/useVersionCheck'
 import { createGame, joinGame } from '../lib/game'
 import { isValidRoomCode, normalizeRoomCode } from '../lib/roomCode'
+import { APP_NAME } from '../appName'
 import { getSavedPlayerName, rememberPlayerName } from '../lib/playerName'
 
 export default function Home() {
@@ -53,7 +54,7 @@ export default function Home() {
   }
 
   return (
-    <PageShell title="موجة" subtitle="لعبة جماعية بالعربي">
+    <PageShell title={APP_NAME} subtitle="لعبة جماعية بالعربي">
       <VersionNotice versionState={versionState} />
 
       <section className="flex flex-col gap-4">

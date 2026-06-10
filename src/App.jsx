@@ -4,6 +4,7 @@ import { AuthProvider, useAuth } from './hooks/useAuth'
 import Home from './pages/Home'
 import Game from './pages/Game'
 import Lobby from './pages/Lobby'
+import { APP_NAME } from './appName'
 import { BUILD_INFO } from './buildInfo'
 
 function AppRoutes() {
@@ -37,7 +38,7 @@ function AppRoutes() {
 
 export default function App() {
   useEffect(() => {
-    console.info('[موجة] client version', BUILD_INFO)
+    console.info(`[${APP_NAME}] client version`, BUILD_INFO)
   }, [])
 
   return (

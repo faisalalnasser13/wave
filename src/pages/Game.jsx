@@ -7,6 +7,7 @@ import {
   getCategoryRoundHint,
   isCategoryRound,
 } from '../categoryRounds'
+import { APP_NAME } from '../appName'
 import { isLightningRound } from '../lightningRound'
 import BettingPhase from '../components/BettingPhase'
 import CategoryBanner from '../components/CategoryBanner'
@@ -168,7 +169,7 @@ export default function Game() {
 
   if (!roomLoaded) {
     return (
-      <PageShell title="موجة" subtitle={`رمز الغرفة: ${code}`}>
+      <PageShell title={APP_NAME} subtitle={`رمز الغرفة: ${code}`}>
         <p className="text-center text-neutral-500">جاري التحميل...</p>
       </PageShell>
     )
@@ -176,7 +177,7 @@ export default function Game() {
 
   if (!room) {
     return (
-      <PageShell title="موجة" subtitle={`رمز الغرفة: ${code}`}>
+      <PageShell title={APP_NAME} subtitle={`رمز الغرفة: ${code}`}>
         <p className="rounded-xl bg-red-50 px-4 py-3 text-center text-red-700">
           الغرفة غير موجودة — تحقق من الرمز
         </p>
@@ -189,7 +190,7 @@ export default function Game() {
 
   if (!me || (room.status === 'playing' && !me.team)) {
     return (
-      <PageShell title="موجة" subtitle={`رمز الغرفة: ${code}`}>
+      <PageShell title={APP_NAME} subtitle={`رمز الغرفة: ${code}`}>
         <p className="text-center text-neutral-500">جاري التحميل...</p>
       </PageShell>
     )
@@ -217,7 +218,7 @@ export default function Game() {
 
   if (!round) {
     return (
-      <PageShell title="موجة" subtitle={`رمز الغرفة: ${code}`}>
+      <PageShell title={APP_NAME} subtitle={`رمز الغرفة: ${code}`}>
         <p className="text-center text-neutral-500">جاري التحميل...</p>
       </PageShell>
     )
@@ -225,7 +226,7 @@ export default function Game() {
 
   return (
     <PageShell
-      title="موجة"
+      title={APP_NAME}
       subtitle={`رمز الغرفة: ${code}`}
       themeClassName={roundTheme?.pageBg ?? ''}
       titleClassName={roundTheme?.pageTitle ?? 'text-violet-700'}

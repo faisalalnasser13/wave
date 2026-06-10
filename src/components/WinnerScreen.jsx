@@ -1,3 +1,4 @@
+import { APP_NAME } from '../appName'
 import GameStatsTable from './GameStatsTable'
 import HostMenuBar from './HostMenuBar'
 import { PageShell } from './ui'
@@ -48,7 +49,7 @@ export default function WinnerScreen({ code, room, players = [], userId, isHost,
   const loser = winner === 'a' ? 'b' : winner === 'b' ? 'a' : null
 
   return (
-    <PageShell title="موجة" subtitle={`رمز الغرفة: ${code}`}>
+    <PageShell title={APP_NAME} subtitle={`رمز الغرفة: ${code}`}>
       {isHost && (
         <HostMenuBar
           code={code}
