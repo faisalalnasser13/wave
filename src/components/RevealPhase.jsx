@@ -53,6 +53,14 @@ export default function RevealPhase({
         cardClass={theme.card}
       />
 
+      {round.guessTimedOut && (
+        <p
+          className={`rounded-xl border px-4 py-3 text-center text-base font-bold leading-snug ${theme.revealHeader}`}
+        >
+          انتهى الوقت — لم يُؤكَّد التخمين
+        </p>
+      )}
+
       <section className={`flex flex-col gap-4 rounded-xl border p-4 ${theme.card}`}>
         <SpectrumRevealBar
           left={spectrum.left}
@@ -89,7 +97,7 @@ export default function RevealPhase({
         </div>
       </motion.section>
 
-      {round.bet?.direction && (
+      {!round.guessTimedOut && round.bet?.direction && (
         <div className="flex justify-center">
           <BetButtons spectrum={spectrum} chosen={round.bet.direction} interactive={false} />
         </div>

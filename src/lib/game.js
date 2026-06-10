@@ -158,6 +158,47 @@ function resolveActiveTeamGuess(room, round) {
   }
 }
 
+/** Guessing timer expired with no تأكيد — skip betting, 0 points, reveal. */
+async function advanceToGuessTimeoutReveal(code, room, round) {
+  const updates = {
+    'round/phase': 'reveal',
+    'round/guess': null,
+    'round/guesserId': null,
+    'round/guessTimedOut': true,
+    'round/guessAverageUsed': false,
+    'round/lastPoints': 0,
+    'round/bandPoints': 0,
+    'round/betPoints': 0,
+    'round/betCorrect': false,
+    'round/phaseReadyAt': null,
+    'round/phaseEndsAt': null,
+    'round/nextRequested': null,
+    'round/bet': null,
+    'round/betLocked': null,
+    'round/betLockedAt': null,
+    'round/submitRequested': null,
+    ...collectRevealStatsUpdate(room, { ...round, bandPoints: 0 }),
+  }
+  await update(roomRef(code), updates)
+}
+
+function eligibleGuessSubmissions(round, eligible) {
+  const subs = round.guessSubmissions ?? {}
+  return eligible.filter((p) => subs[p.id] != null)
+}
+
+function resolveConfirmedTeamGuess(room, round) {
+  const players = playersFromRoom(room)
+  const eligible = eligibleGuessers(players, round.activeTeam, round.captainId)
+  const resolved = resolveGuessFromSubmissions(eligible, round.guessSubmissions ?? {})
+  return {
+    guess: resolved.value,
+    guesserId: resolved.guesserId,
+    guessAverageUsed: resolved.averageUsed,
+    lastPoints: scoreBand(resolved.value, round.targetCenter),
+  }
+}
+
 async function advanceActiveTeamToBetting(code, room, resolved) {
   const t = normalizeTimers(room.timers)
   const updates = {
@@ -1108,7 +1149,7 @@ export async function finalizeAverageGuessWhenReady(code) {
   await advanceActiveTeamToBetting(code, room, resolved)
 }
 
-/** Host-only: guess timer expired — average confirmations if 2+ guessers. */
+/** Host-only: guess timer expired — reveal if nobody confirmed; else use confirmations only. */
 export async function finalizeGuessOnTimeout(code) {
   const snap = await get(roomRef(code))
   if (!snap.exists()) return
@@ -1116,8 +1157,18 @@ export async function finalizeGuessOnTimeout(code) {
   const room = snap.val()
   const round = room.round
   if (!round || round.phase !== 'guessing' || round.guess != null) return
+  if (isLightningRound(round)) return
 
-  const resolved = resolveActiveTeamGuess(room, round)
+  const players = playersFromRoom(room)
+  const eligible = eligibleGuessers(players, round.activeTeam, round.captainId)
+  const confirmed = eligibleGuessSubmissions(round, eligible)
+
+  if (confirmed.length === 0) {
+    await advanceToGuessTimeoutReveal(code, room, round)
+    return
+  }
+
+  const resolved = resolveConfirmedTeamGuess(room, round)
   await advanceActiveTeamToBetting(code, room, resolved)
 }
 
