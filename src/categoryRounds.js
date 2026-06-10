@@ -1,4 +1,10 @@
-/** roundSeq values that become category (theme) rounds */
+/**
+ * roundSeq values that become category (theme) rounds
+ *
+ * To add a category: append one block here. Set `palette` to any key from
+ * CATEGORY_PALETTES in categoryPalettes.js (orange, emerald, violet, rose, sky).
+ * Only add a new palette when you need a color family that does not exist yet.
+ */
 export const CATEGORY_ROUND_NUMBERS = [4, 6]
 
 export const CATEGORY_DEFS = {
@@ -6,7 +12,7 @@ export const CATEGORY_DEFS = {
     id: 'food',
     label: 'طعام',
     bannerIcon: '🍽️',
-    themeKey: 'food',
+    palette: 'orange',
     roundHint: 'كل الكلمات عن الطعام',
     cluePlaceholder: 'مثال: تفاح',
     spectrums: [
@@ -22,7 +28,7 @@ export const CATEGORY_DEFS = {
     id: 'animals',
     label: 'حيوانات',
     bannerIcon: '🦁',
-    themeKey: 'animals',
+    palette: 'emerald',
     roundHint: 'كل الكلمات عن الحيوانات',
     cluePlaceholder: 'مثال: أسد',
     spectrums: [
@@ -53,9 +59,9 @@ export function getCategoryLabel(round) {
   return getCategoryDef(round.categoryId)?.label ?? null
 }
 
-export function getCategoryThemeKey(round) {
+export function getCategoryPalette(round) {
   if (!isCategoryRound(round)) return null
-  return getCategoryDef(round.categoryId)?.themeKey ?? null
+  return getCategoryDef(round.categoryId)?.palette ?? null
 }
 
 export function getCategoryCluePlaceholder(round) {

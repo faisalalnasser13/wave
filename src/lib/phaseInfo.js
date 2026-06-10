@@ -1,4 +1,4 @@
-import { DUEL_ROUND_LABEL, isLightningRound } from '../lightningRound'
+import { DUEL_DECIDER_LABEL, DUEL_ROUND_LABEL, isLightningDeciderRound, isLightningRound } from '../lightningRound'
 import { getOpposingTeam, teamDisplay } from './game'
 
 export function getPhaseStatus(round, room, players, userId) {
@@ -12,21 +12,23 @@ export function getPhaseStatus(round, room, players, userId) {
   if (lightningRound) {
     const captainA = players.find((p) => p.id === round.captains?.a)
     const captainB = players.find((p) => p.id === round.captains?.b)
+    const decider = isLightningDeciderRound(round)
+    const roundLabel = decider ? `${DUEL_ROUND_LABEL} — ${DUEL_DECIDER_LABEL}` : DUEL_ROUND_LABEL
 
     switch (round.phase) {
       case 'clue': {
         const hinting = [captainA, captainB].filter(Boolean).map((p) => p.name).join(' · ')
         return {
           headline: hinting
-            ? `${DUEL_ROUND_LABEL} — ${hinting} يلمّح`
-            : `${DUEL_ROUND_LABEL} — القائدان يلمّحان`,
+            ? `${roundLabel} — ${hinting} يلمّح`
+            : `${roundLabel} — القائدان يلمّحان`,
           hasTimer: true,
           tone: 'violet',
         }
       }
       case 'guessing':
         return {
-          headline: `${DUEL_ROUND_LABEL} — الفريقان يخمّن`,
+          headline: `${roundLabel} — الفريقان يخمّن`,
           hasTimer: true,
           tone: 'violet',
         }

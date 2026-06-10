@@ -9,6 +9,7 @@ import { getTeamColors } from '../lib/teamColors'
 import SpectrumRevealBar from './SpectrumRevealBar'
 import Scoreboard from './Scoreboard'
 import { Button } from './ui'
+import { DUEL_DECIDER_LABEL, duelTieBreakMessage } from '../lightningRound'
 import { getScores, getTargetScore, requestNextRound, teamDisplay } from '../lib/game'
 
 export default function LightningRevealPhase({
@@ -25,6 +26,19 @@ export default function LightningRevealPhase({
   const scores = getScores(room)
   const targetScore = getTargetScore(room)
   const pts = round.lightningPoints ?? { a: 0, b: 0 }
+  const isDecider = round.isDecider === true
+  const tieBreakMessage =
+    round.lightningTieBreak && round.lightningWinner
+      ? duelTieBreakMessage(
+          round.lightningWinner,
+          teamDisplay(round.lightningWinner, room),
+          round.lightningExactGuessMatch,
+        )
+      : null
+  const deciderWinnerMessage =
+    isDecider && round.lightningWinner
+      ? `فاز ${teamDisplay(round.lightningWinner, room)} باللعبة — ${DUEL_DECIDER_LABEL}`
+      : null
 
   const submissionMarkers = useMemo(
     () => lightningSubmissionMarkers(players, round),
@@ -81,6 +95,28 @@ export default function LightningRevealPhase({
           animateTarget
         />
       </section>
+
+      {deciderWinnerMessage && (
+        <motion.p
+          className={`rounded-xl border px-4 py-3 text-center text-lg font-bold leading-snug ${theme.revealHeader}`}
+          initial={{ opacity: 0, y: 8 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ delay: 0.4, duration: 0.35 }}
+        >
+          {deciderWinnerMessage}
+        </motion.p>
+      )}
+
+      {tieBreakMessage && (
+        <motion.p
+          className={`rounded-xl border px-4 py-3 text-center text-base font-bold leading-snug ${theme.revealHeader}`}
+          initial={{ opacity: 0, y: 8 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ delay: 0.45, duration: 0.35 }}
+        >
+          {tieBreakMessage}
+        </motion.p>
+      )}
 
       <motion.div
         className={`flex justify-center gap-10 rounded-xl border px-4 py-4 ${theme.card}`}

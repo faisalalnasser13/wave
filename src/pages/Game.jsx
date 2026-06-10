@@ -242,7 +242,9 @@ export default function Game() {
         </p>
       )}
 
-      {lightningRound && <LightningBanner theme={roundTheme} />}
+      {lightningRound && (
+        <LightningBanner theme={roundTheme} isDecider={round.isDecider === true} />
+      )}
 
       {categoryRound && !lightningRound && (
         <CategoryBanner label={categoryLabel} icon={categoryBannerIcon} theme={roundTheme} />
@@ -278,6 +280,7 @@ export default function Game() {
           theme={roundTheme}
           onSubmit={handleClueSubmit}
           busy={busy}
+          isDecider={round.isDecider === true}
         />
       )}
 
@@ -330,6 +333,7 @@ export default function Game() {
           userId={user.uid}
           onError={setError}
           theme={roundTheme}
+          isDecider={round.isDecider === true}
         />
       )}
 

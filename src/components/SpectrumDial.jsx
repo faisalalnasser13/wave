@@ -7,6 +7,13 @@ import { ScoreLegend, SpectrumAxis, TargetBands } from './spectrumShared'
 
 const SYNC_MS = 35
 
+/** Shared hairpin marker proportions — dial + reveal */
+const MARKER_WIDTH = 'w-[6px]'
+const MARKER_TOP = 'top-3'
+const CAP_CLASS = 'h-2 w-2 border'
+const STEM_TOP = 'top-1.5'
+const STEM_WIDTH = 'w-0.5'
+
 function pointerToValue(clientX, trackEl) {
   const rect = trackEl.getBoundingClientRect()
   const fromRight = rect.right - clientX
@@ -17,9 +24,11 @@ function HairpinStem({ pin, border }) {
   return (
     <div className="relative h-full w-full">
       <div
-        className={`absolute left-1/2 top-0 h-2.5 w-2.5 -translate-x-1/2 rounded-t-full border-2 border-b-0 ${border}`}
+        className={`absolute left-1/2 top-0 -translate-x-1/2 rounded-t-full border-b-0 ${CAP_CLASS} ${border}`}
       />
-      <div className={`absolute bottom-0 left-1/2 top-2 w-1 -translate-x-1/2 rounded-full ${pin}`} />
+      <div
+        className={`absolute bottom-0 left-1/2 ${STEM_TOP} ${STEM_WIDTH} -translate-x-1/2 rounded-full ${pin}`}
+      />
     </div>
   )
 }
@@ -30,7 +39,7 @@ function DragHairpin({ motionValue, color }) {
   const right = useTransform(motionValue, (v) => `${v}%`)
   return (
     <motion.div
-      className="absolute bottom-0 top-4 w-[10px] translate-x-1/2 will-change-[right]"
+      className={`absolute bottom-0 ${MARKER_TOP} ${MARKER_WIDTH} translate-x-1/2 will-change-[right]`}
       style={{ right }}
     >
       <HairpinStem pin={pin} border={border} />
@@ -55,22 +64,22 @@ export function AverageHairpinMarker({ value, team = null, color: colorProp, ani
   if (animate) {
     return (
       <motion.div
-        className="absolute bottom-0 top-0 w-[10px] translate-x-1/2"
+        className={`absolute bottom-0 top-0 ${MARKER_WIDTH} translate-x-1/2`}
         initial={false}
         animate={{ right: `${value}%` }}
         transition={{ type: 'spring', stiffness: 480, damping: 34, mass: 0.55 }}
       >
-        <div className="absolute bottom-0 top-4 w-full">{body}</div>
+        <div className={`absolute bottom-0 ${MARKER_TOP} w-full`}>{body}</div>
       </motion.div>
     )
   }
 
   return (
     <div
-      className="absolute bottom-0 top-0 w-[10px] translate-x-1/2"
+      className={`absolute bottom-0 top-0 ${MARKER_WIDTH} translate-x-1/2`}
       style={{ right: `${value}%` }}
     >
-      <div className="absolute bottom-0 top-4 w-full">{body}</div>
+      <div className={`absolute bottom-0 ${MARKER_TOP} w-full`}>{body}</div>
     </div>
   )
 }
@@ -83,7 +92,7 @@ export function HairpinMarker({ value, color, animate = false }) {
   if (animate) {
     return (
       <motion.div
-        className="absolute bottom-0 top-4 w-[10px] translate-x-1/2"
+        className={`absolute bottom-0 ${MARKER_TOP} ${MARKER_WIDTH} translate-x-1/2`}
         initial={false}
         animate={{ right: `${value}%` }}
         transition={{ type: 'spring', stiffness: 480, damping: 34, mass: 0.55 }}
@@ -95,7 +104,7 @@ export function HairpinMarker({ value, color, animate = false }) {
 
   return (
     <div
-      className="absolute bottom-0 top-4 w-[10px] translate-x-1/2"
+      className={`absolute bottom-0 ${MARKER_TOP} ${MARKER_WIDTH} translate-x-1/2`}
       style={{ right: `${value}%` }}
     >
       <HairpinStem pin={pin} border={border} />
@@ -109,7 +118,7 @@ const RemoteHairpin = memo(function RemoteHairpin({ value, color }) {
   const border = color?.border ?? 'border-violet-600'
   return (
     <div
-      className="absolute bottom-0 top-4 w-[10px] translate-x-1/2 will-change-[right]"
+      className={`absolute bottom-0 ${MARKER_TOP} ${MARKER_WIDTH} translate-x-1/2 will-change-[right]`}
       style={{ right: `${value}%`, transition: 'right 70ms linear' }}
     >
       <HairpinStem pin={pin} border={border} />

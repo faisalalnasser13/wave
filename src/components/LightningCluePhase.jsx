@@ -1,4 +1,4 @@
-import { DUEL_SCORING_HINT } from '../lightningRound'
+import { DUEL_DECIDER_SCORING_HINT, DUEL_SCORING_HINT } from '../lightningRound'
 import { isLightningCaptain } from '../lib/game'
 import { CaptainClueInput, ClueDisplay } from './CluePhase'
 import SpectrumBar from './SpectrumBar'
@@ -11,6 +11,7 @@ export default function LightningCluePhase({
   theme,
   onSubmit,
   busy,
+  isDecider = false,
 }) {
   const me = players.find((p) => p.id === userId)
   const isCaptain = isLightningCaptain(round, userId)
@@ -31,7 +32,7 @@ export default function LightningCluePhase({
           showTarget={isCaptain}
         />
         <p className={`text-center text-sm ${theme?.pageSubtitle ?? 'text-neutral-500'}`}>
-          {DUEL_SCORING_HINT}
+          {isDecider ? DUEL_DECIDER_SCORING_HINT : DUEL_SCORING_HINT}
         </p>
       </section>
 

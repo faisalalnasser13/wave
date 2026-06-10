@@ -27,9 +27,24 @@ export function getWinner(scores, targetScore = DEFAULT_TARGET_SCORE) {
   const goal = normalizeTargetScore(targetScore)
   const a = scores?.a ?? 0
   const b = scores?.b ?? 0
-  if (a >= goal) return 'a'
-  if (b >= goal) return 'b'
+  if (a >= goal && b < goal) return 'a'
+  if (b >= goal && a < goal) return 'b'
   return null
+}
+
+/** Both teams cross the win threshold on the same scoring event. */
+export function bothCrossedTargetSimultaneously(scoresBefore, scoresAfter, targetScore) {
+  const goal = normalizeTargetScore(targetScore)
+  const beforeA = scoresBefore?.a ?? 0
+  const beforeB = scoresBefore?.b ?? 0
+  const afterA = scoresAfter?.a ?? 0
+  const afterB = scoresAfter?.b ?? 0
+  return (
+    beforeA < goal &&
+    afterA >= goal &&
+    beforeB < goal &&
+    afterB >= goal
+  )
 }
 
 function segmentWidth() {

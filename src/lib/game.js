@@ -1,7 +1,15 @@
 import { get, onDisconnect, onValue, ref, remove, runTransaction, set, update } from 'firebase/database'
 import { db } from '../firebase'
 import { generateRoomCode, isValidRoomCode, normalizeRoomCode } from './roomCode'
-import { scoreBand, isBetCorrect, SCORING, getWinner, normalizeTargetScore, DEFAULT_TARGET_SCORE } from './scoring'
+import {
+  bothCrossedTargetSimultaneously,
+  scoreBand,
+  isBetCorrect,
+  SCORING,
+  getWinner,
+  normalizeTargetScore,
+  DEFAULT_TARGET_SCORE,
+} from './scoring'
 import { DEFAULT_TIMERS, normalizeTimers, phaseTimerFields } from './timers'
 import { randomTeamNames } from './teamNames'
 import {
@@ -373,6 +381,40 @@ function buildCategoryRoundSetup(
   }
 }
 
+function buildLightningDeciderSetup(players, pools, timers, lastCaptain, previousRoundSeq) {
+  const setup = buildLightningRoundSetup(
+    players,
+    pools,
+    timers,
+    lastCaptain,
+    previousRoundSeq + 1,
+  )
+  setup.round.isDecider = true
+  return setup
+}
+
+function scoresBeforeReveal(round, scoresAfter) {
+  const afterA = scoresAfter.a ?? 0
+  const afterB = scoresAfter.b ?? 0
+
+  if (isLightningRound(round) && !round.isDecider) {
+    const pts = round.lightningPoints ?? { a: 0, b: 0 }
+    return {
+      a: afterA - (pts.a ?? 0),
+      b: afterB - (pts.b ?? 0),
+    }
+  }
+
+  const active = round.activeTeam
+  const opposing = opposingTeam(active)
+  const band = round.bandPoints ?? round.lastPoints ?? 0
+  const bet = round.betPoints ?? 0
+  return {
+    a: afterA - (active === 'a' ? band : 0) - (opposing === 'a' ? bet : 0),
+    b: afterB - (active === 'b' ? band : 0) - (opposing === 'b' ? bet : 0),
+  }
+}
+
 function buildRoundSetup(players, activeTeam, pools, timers, lastCaptain = {}, previousRoundSeq = 0) {
   const roundSeq = previousRoundSeq + 1
   const usedSpectrums = pools?.usedSpectrums ?? {}
@@ -682,10 +724,12 @@ export async function beginLightningGuessing(code) {
 async function applyLightningReveal(code, room, round) {
   const guessA = round.teamGuesses?.a?.value ?? 50
   const guessB = round.teamGuesses?.b?.value ?? 50
-  const { a: ptsA, b: ptsB, winner } = lightningTeamScores(
+  const { a: ptsA, b: ptsB, winner, tieBreak, exactGuessMatch } = lightningTeamScores(
     guessA,
     guessB,
     round.targetCenter,
+    round.teamGuesses?.a?.lockedAt,
+    round.teamGuesses?.b?.lockedAt,
   )
 
   const scores = room.scores ?? { a: 0, b: 0 }
@@ -694,9 +738,11 @@ async function applyLightningReveal(code, room, round) {
     b: (scores.b ?? 0) + ptsB,
   }
 
-  await update(roomRef(code), {
+  const updates = {
     'round/phase': 'reveal',
     'round/lightningWinner': winner,
+    'round/lightningTieBreak': tieBreak || null,
+    'round/lightningExactGuessMatch': tieBreak && exactGuessMatch ? true : null,
     'round/lightningPoints': { a: ptsA, b: ptsB },
     'round/bandPoints': ptsA,
     'round/betPoints': 0,
@@ -705,9 +751,14 @@ async function applyLightningReveal(code, room, round) {
     'round/phaseEndsAt': null,
     'round/nextRequested': null,
     'round/submitRequested': null,
-    'scores/a': nextScores.a,
-    'scores/b': nextScores.b,
-  })
+  }
+
+  if (!round.isDecider) {
+    updates['scores/a'] = nextScores.a
+    updates['scores/b'] = nextScores.b
+  }
+
+  await update(roomRef(code), updates)
 }
 
 /** Lightning: both teams locked → reveal with team-distance scoring. */
@@ -731,6 +782,7 @@ async function finalizeLightningTeamGuess(code, room, round, team) {
     guesserId: resolved.guesserId,
     value: resolved.value,
     averageUsed: resolved.averageUsed,
+    lockedAt: Date.now(),
   }
 
   await update(roundRef(code), { [`teamGuesses/${team}`]: teamGuess })
@@ -774,7 +826,12 @@ export async function submitLightningGuess(code, uid) {
   const dial = round.dials?.[uid] ?? 50
 
   if (!usesAverageGuessing(teamEligible.length)) {
-    const teamGuess = { guesserId: uid, value: dial, averageUsed: false }
+    const teamGuess = {
+      guesserId: uid,
+      value: dial,
+      averageUsed: false,
+      lockedAt: Date.now(),
+    }
     const nextGuesses = { ...round.teamGuesses, [team]: teamGuess }
     await update(roundRef(code), { [`teamGuesses/${team}`]: teamGuess })
     if (nextGuesses.a != null && nextGuesses.b != null) {
@@ -819,6 +876,7 @@ export async function finalizeLightningGuessOnTimeout(code) {
       guesserId: resolved.guesserId,
       value: resolved.value,
       averageUsed: resolved.averageUsed,
+      lockedAt: Date.now(),
     }
   }
 
@@ -1095,6 +1153,44 @@ export async function tryStartNextRound(code) {
   if (!round || round.phase !== 'reveal' || !round.nextRequested) return false
 
   const scores = { a: data.scores?.a ?? 0, b: data.scores?.b ?? 0 }
+
+  if (round.isDecider) {
+    const deciderWinner = round.lightningWinner
+    if (!deciderWinner) return false
+    await update(roomRef(code), {
+      status: 'finished',
+      winner: deciderWinner,
+      round: null,
+    })
+    return true
+  }
+
+  const before = scoresBeforeReveal(round, scores)
+  if (bothCrossedTargetSimultaneously(before, scores, data.targetScore)) {
+    const players = Object.entries(data.players ?? {}).map(([id, p]) => ({ id, ...p }))
+    const pools = {
+      usedSpectrums: data.usedSpectrums || {},
+      usedCategories: data.usedCategories || {},
+      usedCategorySpectrums: data.usedCategorySpectrums || {},
+    }
+    const setup = buildLightningDeciderSetup(
+      players,
+      pools,
+      data.timers,
+      data.lastCaptain ?? {},
+      round.roundSeq ?? 0,
+    )
+    await update(roomRef(code), {
+      round: setup.round,
+      usedSpectrums: setup.usedSpectrums,
+      usedCategories: setup.usedCategories,
+      usedCategorySpectrums: setup.usedCategorySpectrums,
+      'lastCaptain/a': setup.round.captains.a,
+      'lastCaptain/b': setup.round.captains.b,
+    })
+    return true
+  }
+
   const winner = getWinner(scores, data.targetScore)
   if (winner) {
     await update(roomRef(code), {

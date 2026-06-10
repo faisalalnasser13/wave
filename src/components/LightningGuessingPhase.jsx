@@ -1,6 +1,6 @@
 import { useCallback, useMemo, useRef, useState } from 'react'
 import { DEFAULT_THEME } from '../categoryThemes'
-import { DUEL_SCORING_HINT } from '../lightningRound'
+import { DUEL_DECIDER_SCORING_HINT, DUEL_SCORING_HINT } from '../lightningRound'
 import { liveAverageMarker, usesAverageGuessing } from '../lib/guessAverage'
 import { buildGuesserDialMarkers } from '../lib/teamColors'
 import { ClueDisplay } from './CluePhase'
@@ -22,6 +22,7 @@ export default function LightningGuessingPhase({
   userId,
   onError,
   theme = DEFAULT_THEME,
+  isDecider = false,
 }) {
   const [busy, setBusy] = useState(false)
 
@@ -107,7 +108,7 @@ export default function LightningGuessingPhase({
           onDialChange={handleDialChange}
         />
         <p className={`text-center text-sm ${theme.pageSubtitle ?? 'text-neutral-500'}`}>
-          {DUEL_SCORING_HINT}
+          {isDecider ? DUEL_DECIDER_SCORING_HINT : DUEL_SCORING_HINT}
         </p>
       </section>
 
