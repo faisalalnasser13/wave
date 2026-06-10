@@ -4,6 +4,9 @@ export const LIGHTNING_ROUND_NUMBERS = [2]
 /** Player-facing name for lightning / duel rounds */
 export const DUEL_ROUND_LABEL = 'مبارزة'
 
+/** Shown below the spectrum during duel clue/guess phases */
+export const DUEL_SCORING_HINT = 'الفريق الأقرب يحصل على نقطتين'
+
 export const LIGHTNING_POINTS = 2
 
 export function isLightningRoundNumber(roundSeq) {

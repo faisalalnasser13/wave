@@ -1,103 +1,109 @@
-import { useCallback, useMemo, useRef, useState } from 'react'
-import { DEFAULT_THEME } from '../categoryThemes'
-import { liveAverageMarker, usesAverageGuessing } from '../lib/guessAverage'
-import { buildGuesserDialMarkers } from '../lib/teamColors'
-import { ClueDisplay } from './CluePhase'
-import SpectrumDial from './SpectrumDial'
-import { Button } from './ui'
-import { eligibleGuessers, setDial, submitGuess } from '../lib/game'
-
-export default function GuessingPhase({
-  code,
-  round,
-  spectrum,
-  players,
-  userId,
-  onError,
-  theme = DEFAULT_THEME,
-}) {
-  const [busy, setBusy] = useState(false)
-
-  const me = players.find((p) => p.id === userId)
-  const hasClue = Boolean(round.clue?.trim())
-  const guessLocked = round.guess != null
-  const onActiveTeam = me?.team === round.activeTeam
-  const isCaptain = round.captainId === userId
-  const isGuesser = onActiveTeam && !isCaptain
-  const submissions = round.guessSubmissions ?? {}
-  const hasSubmitted = submissions[userId] != null
-
-  const eligible = useMemo(
-    () => eligibleGuessers(players, round.activeTeam, round.captainId),
-    [players, round.activeTeam, round.captainId],
-  )
-
-  const multiGuesser = usesAverageGuessing(eligible.length)
-  const canSubmit = isGuesser && !guessLocked && !hasSubmitted
-
-  const markers = useMemo(
-    () =>
-      buildGuesserDialMarkers(eligible, {
-        valueFor: (p) =>
-          submissions[p.id] != null ? submissions[p.id] : round.dials?.[p.id] ?? 50,
-        canDragFor: (p) => p.id === userId && canSubmit,
-      }),
-    [eligible, submissions, round.dials, userId, canSubmit],
-  )
-
-  const averageMarkers = useMemo(() => {
-    if (!multiGuesser) return []
-    const avg = liveAverageMarker(submissions)
-    return avg
-      ? [{ id: 'avg-active', value: avg.value, team: round.activeTeam }]
-      : []
-  }, [multiGuesser, submissions, round.activeTeam])
-
-  const lastSentRef = useRef(null)
-
-  const handleDialChange = useCallback(
-    (value) => {
-      if (lastSentRef.current === value) return
-      lastSentRef.current = value
-      setDial(code, userId, value).catch((err) => onError(err.message))
-    },
-    [code, userId, onError],
-  )
-
-  async function handleSubmit() {
-    if (!canSubmit) return
-    setBusy(true)
-    try {
-      await submitGuess(code, userId)
-    } catch (err) {
-      onError(err.message)
-    } finally {
-      setBusy(false)
-    }
-  }
-
-  return (
-    <>
-      <ClueDisplay clue={round.clue} visible={hasClue} theme={theme} />
-
-      <section className={`flex flex-col gap-4 rounded-xl border p-4 ${theme.card}`}>
-        <SpectrumDial
-          left={spectrum.left}
-          right={spectrum.right}
-          targetCenter={round.targetCenter}
-          showTarget={isCaptain}
-          markers={markers}
-          averageMarkers={averageMarkers}
-          selfId={userId}
-          onDialChange={handleDialChange}
-        />
-      </section>
-
-      {canSubmit && (
-        <Button onClick={handleSubmit} disabled={busy} className={theme.primaryBtn}>
-          تأكيد
-        </Button>
-      )}
-    </>
-  )
-}
+import { useCallback, useMemo, useRef, useState } from 'react'
+import { DEFAULT_THEME } from '../categoryThemes'
+import { liveAverageMarker, usesAverageGuessing } from '../lib/guessAverage'
+import { buildGuesserDialMarkers } from '../lib/teamColors'
+import { ClueDisplay } from './CluePhase'
+import SpectrumDial from './SpectrumDial'
+import { Button } from './ui'
+import { eligibleGuessers, setDial, submitGuess } from '../lib/game'
+
+export default function GuessingPhase({
+  code,
+  round,
+  spectrum,
+  players,
+  userId,
+  onError,
+  theme = DEFAULT_THEME,
+  roundHint = null,
+}) {
+  const [busy, setBusy] = useState(false)
+
+  const me = players.find((p) => p.id === userId)
+  const hasClue = Boolean(round.clue?.trim())
+  const guessLocked = round.guess != null
+  const onActiveTeam = me?.team === round.activeTeam
+  const isCaptain = round.captainId === userId
+  const isGuesser = onActiveTeam && !isCaptain
+  const submissions = round.guessSubmissions ?? {}
+  const hasSubmitted = submissions[userId] != null
+
+  const eligible = useMemo(
+    () => eligibleGuessers(players, round.activeTeam, round.captainId),
+    [players, round.activeTeam, round.captainId],
+  )
+
+  const multiGuesser = usesAverageGuessing(eligible.length)
+  const canSubmit = isGuesser && !guessLocked && !hasSubmitted
+
+  const markers = useMemo(
+    () =>
+      buildGuesserDialMarkers(eligible, {
+        valueFor: (p) =>
+          submissions[p.id] != null ? submissions[p.id] : round.dials?.[p.id] ?? 50,
+        canDragFor: (p) => p.id === userId && canSubmit,
+      }),
+    [eligible, submissions, round.dials, userId, canSubmit],
+  )
+
+  const averageMarkers = useMemo(() => {
+    if (!multiGuesser) return []
+    const avg = liveAverageMarker(submissions)
+    return avg
+      ? [{ id: 'avg-active', value: avg.value, team: round.activeTeam }]
+      : []
+  }, [multiGuesser, submissions, round.activeTeam])
+
+  const lastSentRef = useRef(null)
+
+  const handleDialChange = useCallback(
+    (value) => {
+      if (lastSentRef.current === value) return
+      lastSentRef.current = value
+      setDial(code, userId, value).catch((err) => onError(err.message))
+    },
+    [code, userId, onError],
+  )
+
+  async function handleSubmit() {
+    if (!canSubmit) return
+    setBusy(true)
+    try {
+      await submitGuess(code, userId)
+    } catch (err) {
+      onError(err.message)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <>
+      <ClueDisplay clue={round.clue} visible={hasClue} theme={theme} />
+
+      <section className={`flex flex-col gap-3 rounded-xl border p-4 ${theme.card}`}>
+        <SpectrumDial
+          left={spectrum.left}
+          right={spectrum.right}
+          targetCenter={round.targetCenter}
+          showTarget={isCaptain}
+          markers={markers}
+          averageMarkers={averageMarkers}
+          selfId={userId}
+          onDialChange={handleDialChange}
+        />
+        {roundHint && (
+          <p className={`text-center text-sm ${theme.pageSubtitle ?? 'text-neutral-500'}`}>
+            {roundHint}
+          </p>
+        )}
+      </section>
+
+      {canSubmit && (
+        <Button onClick={handleSubmit} disabled={busy} className={theme.primaryBtn}>
+          تأكيد
+        </Button>
+      )}
+    </>
+  )
+}

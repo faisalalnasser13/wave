@@ -1,6 +1,7 @@
+import { DUEL_SCORING_HINT } from '../lightningRound'
+import { isLightningCaptain } from '../lib/game'
 import { CaptainClueInput, ClueDisplay } from './CluePhase'
 import SpectrumBar from './SpectrumBar'
-import { isLightningCaptain } from '../lib/game'
 
 export default function LightningCluePhase({
   round,
@@ -22,13 +23,16 @@ export default function LightningCluePhase({
         <ClueDisplay clue={myClue} visible theme={theme} />
       )}
 
-      <section className={`flex flex-col gap-4 rounded-xl border p-4 ${theme?.card}`}>
+      <section className={`flex flex-col gap-3 rounded-xl border p-4 ${theme?.card}`}>
         <SpectrumBar
           left={spectrum.left}
           right={spectrum.right}
           targetCenter={round.targetCenter}
           showTarget={isCaptain}
         />
+        <p className={`text-center text-sm ${theme?.pageSubtitle ?? 'text-neutral-500'}`}>
+          {DUEL_SCORING_HINT}
+        </p>
       </section>
 
       {isCaptain && !myClueDone && (

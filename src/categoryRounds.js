@@ -5,7 +5,9 @@ export const CATEGORY_DEFS = {
   food: {
     id: 'food',
     label: 'طعام',
+    bannerIcon: '🍽️',
     themeKey: 'food',
+    roundHint: 'كل الكلمات عن الطعام',
     cluePlaceholder: 'مثال: تفاح',
     spectrums: [
       { left: 'حلو', right: 'حامض' },
@@ -19,7 +21,9 @@ export const CATEGORY_DEFS = {
   animals: {
     id: 'animals',
     label: 'حيوانات',
+    bannerIcon: '🦁',
     themeKey: 'animals',
+    roundHint: 'كل الكلمات عن الحيوانات',
     cluePlaceholder: 'مثال: أسد',
     spectrums: [
       { left: 'أليف', right: 'بري' },
@@ -57,6 +61,16 @@ export function getCategoryThemeKey(round) {
 export function getCategoryCluePlaceholder(round) {
   if (!isCategoryRound(round)) return null
   return getCategoryDef(round.categoryId)?.cluePlaceholder ?? null
+}
+
+export function getCategoryRoundHint(round) {
+  if (!isCategoryRound(round)) return null
+  return getCategoryDef(round.categoryId)?.roundHint ?? null
+}
+
+export function getCategoryBannerIcon(round) {
+  if (!isCategoryRound(round)) return null
+  return getCategoryDef(round.categoryId)?.bannerIcon ?? null
 }
 
 export function getCategorySpectrum(round) {

@@ -1,6 +1,12 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
-import { getCategoryCluePlaceholder, getCategoryLabel, isCategoryRound } from '../categoryRounds'
+import {
+  getCategoryBannerIcon,
+  getCategoryCluePlaceholder,
+  getCategoryLabel,
+  getCategoryRoundHint,
+  isCategoryRound,
+} from '../categoryRounds'
 import { isLightningRound } from '../lightningRound'
 import BettingPhase from '../components/BettingPhase'
 import CategoryBanner from '../components/CategoryBanner'
@@ -109,6 +115,8 @@ export default function Game() {
   const roundTheme = round ? getRoundTheme(round) : null
   const categoryLabel = round ? getCategoryLabel(round) : null
   const categoryCluePlaceholder = round ? getCategoryCluePlaceholder(round) : null
+  const categoryRoundHint = round ? getCategoryRoundHint(round) : null
+  const categoryBannerIcon = round ? getCategoryBannerIcon(round) : null
   const canSwapSpectrum =
     isCaptain &&
     inCluePhase &&
@@ -237,7 +245,7 @@ export default function Game() {
       {lightningRound && <LightningBanner theme={roundTheme} />}
 
       {categoryRound && !lightningRound && (
-        <CategoryBanner label={categoryLabel} theme={roundTheme} />
+        <CategoryBanner label={categoryLabel} icon={categoryBannerIcon} theme={roundTheme} />
       )}
 
       {!inRevealPhase && (
@@ -276,13 +284,18 @@ export default function Game() {
       {inCluePhase && !lightningRound && (
         <div key={roundKey} className="flex flex-col gap-4">
           <ClueDisplay clue={round.clue} visible={clueSubmitted} theme={roundTheme} />
-          <section className={`flex flex-col gap-4 rounded-xl border p-4 ${roundTheme?.card}`}>
+          <section className={`flex flex-col gap-3 rounded-xl border p-4 ${roundTheme?.card}`}>
             <SpectrumBar
               left={spectrum.left}
               right={spectrum.right}
               targetCenter={round.targetCenter}
               showTarget={isCaptain}
             />
+            {categoryRoundHint && (
+              <p className={`text-center text-sm ${roundTheme?.pageSubtitle ?? 'text-neutral-500'}`}>
+                {categoryRoundHint}
+              </p>
+            )}
           </section>
           {isCaptain && !clueSubmitted && canSwapSpectrum && (
             <Button
@@ -330,6 +343,7 @@ export default function Game() {
           userId={user.uid}
           onError={setError}
           theme={roundTheme}
+          roundHint={categoryRoundHint}
         />
       )}
 
