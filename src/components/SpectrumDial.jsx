@@ -2,6 +2,7 @@ import { motion, useMotionValue, useTransform } from 'framer-motion'
 import { memo, useCallback, useEffect, useRef } from 'react'
 import { AVERAGE_MARKER_LABEL, averageMarkerColorForTeam } from '../lib/guessAverage'
 import { getGuesserMarkerColor } from '../lib/teamColors'
+import { clampSpectrumValue } from '../lib/spectrumValue'
 import { bandStyles } from '../lib/scoring'
 import { ScoreLegend, SpectrumAxis, TargetBands } from './spectrumShared'
 
@@ -17,7 +18,7 @@ const STEM_WIDTH = 'w-0.5'
 function pointerToValue(clientX, trackEl) {
   const rect = trackEl.getBoundingClientRect()
   const fromRight = rect.right - clientX
-  return Math.max(0, Math.min(100, Math.round((fromRight / rect.width) * 100)))
+  return clampSpectrumValue((fromRight / rect.width) * 100)
 }
 
 function HairpinStem({ pin, border }) {

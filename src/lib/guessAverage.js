@@ -1,3 +1,4 @@
+import { clampSpectrumValue } from './spectrumValue'
 import { assignGuesserMarkerColors, getTeamAverageColor } from './teamColors'
 
 /** When 2+ guessers are eligible, confirmations are averaged instead of first-click wins. */
@@ -5,14 +6,14 @@ export function usesAverageGuessing(eligibleCount) {
   return eligibleCount >= 2
 }
 
-/** Mean of dial positions 0–100, rounded to nearest integer. */
+/** Mean of dial positions 0–100, snapped to nearest half-step. */
 export function averageDialValues(values) {
   const nums = values
     .filter((v) => v != null && Number.isFinite(Number(v)))
-    .map((v) => Math.max(0, Math.min(100, Math.round(Number(v)))))
+    .map((v) => clampSpectrumValue(v))
   if (nums.length === 0) return { value: 50, count: 0 }
   const sum = nums.reduce((a, b) => a + b, 0)
-  return { value: Math.round(sum / nums.length), count: nums.length }
+  return { value: clampSpectrumValue(sum / nums.length), count: nums.length }
 }
 
 export function submissionValues(submissions) {

@@ -31,6 +31,7 @@ import {
   lightningTeamScores,
 } from '../lightningRound'
 import { averageDialValues, usesAverageGuessing } from './guessAverage'
+import { clampSpectrumValue } from './spectrumValue'
 import { collectRevealStatsUpdate } from './playerStats'
 import { SPECTRUMS } from '../words'
 import { BUILD_INFO } from '../buildInfo'
@@ -1060,7 +1061,7 @@ export async function finalizeClueOnTimeout(code) {
 
 /** Eligible guesser writes their own dial position. */
 export async function setDial(code, uid, value) {
-  const clamped = Math.max(0, Math.min(100, Math.round(value)))
+  const clamped = clampSpectrumValue(value)
   const snap = await get(roomRef(code))
   if (!snap.exists()) return
   const room = snap.val()
