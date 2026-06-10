@@ -580,6 +580,48 @@ export async function setPlayerTeam(code, uid, team) {
   }
 }
 
+function shuffleIds(ids) {
+  const list = [...ids]
+  for (let i = list.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1))
+    ;[list[i], list[j]] = [list[j], list[i]]
+  }
+  return list
+}
+
+/** Host-only: shuffle all players into balanced teams (e.g. 3v2, 4v3 when odd). */
+export async function randomizeLobbyTeams(code, hostUid) {
+  const snap = await get(roomRef(code))
+  if (!snap.exists()) throw new Error('الغرفة غير موجودة')
+
+  const room = snap.val()
+  if (room.status !== 'lobby') {
+    throw new Error('لا يمكن توزيع الفرق بعد بدء اللعبة')
+  }
+  if (!room.players?.[hostUid]?.isHost) {
+    throw new Error('المضيف فقط')
+  }
+
+  const playerIds = Object.keys(room.players ?? {})
+  if (playerIds.length < 2) {
+    throw new Error('يحتاج لاعبان على الأقل')
+  }
+
+  const shuffled = shuffleIds(playerIds)
+  const n = shuffled.length
+  const larger = Math.ceil(n / 2)
+  const smaller = n - larger
+  const teamAGetsExtra = n % 2 === 0 ? true : Math.random() < 0.5
+  const sizeA = teamAGetsExtra ? larger : smaller
+
+  const updates = {}
+  shuffled.forEach((id, index) => {
+    updates[`players/${id}/team`] = index < sizeA ? 'a' : 'b'
+  })
+
+  await update(roomRef(code), updates)
+}
+
 export async function setLobbySettings(code, uid, { timers, targetScore }) {
   const snap = await get(roomRef(code))
   if (!snap.exists()) throw new Error('الغرفة غير موجودة')

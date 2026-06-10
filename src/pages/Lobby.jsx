@@ -11,6 +11,7 @@ import {
   getRoomTimers,
   getTargetScore,
   joinGame,
+  randomizeLobbyTeams,
   setLobbySettings,
   setPlayerTeam,
   startGame,
@@ -161,6 +162,19 @@ export default function Lobby() {
     [isHost, code, user.uid],
   )
 
+  async function handleRandomizeTeams() {
+    if (!isHost || players.length < 2) return
+    setBusy(true)
+    setError(null)
+    try {
+      await randomizeLobbyTeams(code, user.uid)
+    } catch (err) {
+      setError(err.message)
+    } finally {
+      setBusy(false)
+    }
+  }
+
   async function handleStart() {
     if (!isHost || !canStart) return
     setBusy(true)
@@ -303,6 +317,13 @@ export default function Lobby() {
 
       {inLobby && isHost && (
         <section className="flex flex-col gap-2">
+          <Button
+            variant="secondary"
+            onClick={handleRandomizeTeams}
+            disabled={busy || players.length < 2}
+          >
+            توزيع عشوائي للفرق
+          </Button>
           <Button onClick={handleStart} disabled={busy || !canStart}>
             ابدأ اللعبة
           </Button>
