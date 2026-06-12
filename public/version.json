@@ -1,8 +1,8 @@
 {
-  "version": "20260610143425-a010729",
-  "buildTime": "2026-06-10T14:34:25.289Z",
-  "gitSha": "a010729",
-  "dirty": false,
+  "version": "20260612223937-704f735-dirty",
+  "buildTime": "2026-06-12T22:39:37.655Z",
+  "gitSha": "704f735",
+  "dirty": true,
   "appName": "arabic-wavelength",
   "minClientVersion": null,
   "forceReload": false
