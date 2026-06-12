@@ -123,7 +123,7 @@ export default function Game() {
     inCluePhase &&
     !clueSubmitted &&
     !round?.spectrumSwapped &&
-    !categoryRound
+    !lightningRound
 
   useRoomPresence(code, user.uid, room)
   useHostCluePhase(code, room, user.uid)

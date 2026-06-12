@@ -17,6 +17,7 @@ import {
   isCategoryRound,
   pickCategory,
   pickCategorySpectrum,
+  pickAlternativeCategorySpectrum,
 } from '../categoryRounds'
 import {
   isLightningRound,
@@ -1021,7 +1022,6 @@ export async function swapCaptainSpectrum(code, uid) {
   if (
     !round ||
     round.phase !== 'clue' ||
-    round.roundType === 'category' ||
     round.roundType === 'lightning' ||
     round.captainId !== uid ||
     round.spectrumSwapped ||
@@ -1029,6 +1029,32 @@ export async function swapCaptainSpectrum(code, uid) {
     round.spectrumIndex == null
   ) {
     throw new Error('لا يمكن تغيير الكلمات الآن')
+  }
+
+  const targetCenter = Math.floor(Math.random() * 101)
+
+  if (isCategoryRound(round)) {
+    if (!round.categoryId) throw new Error('لا يمكن تغيير الكلمات الآن')
+
+    const categoryUsed = data.usedCategorySpectrums?.[round.categoryId] ?? {}
+    const { index, spectrum, usedForCategory } = pickAlternativeCategorySpectrum(
+      round.categoryId,
+      categoryUsed,
+      round.spectrumIndex,
+    )
+
+    await update(roomRef(code), {
+      'round/left': spectrum.left,
+      'round/right': spectrum.right,
+      'round/spectrumIndex': index,
+      'round/targetCenter': targetCenter,
+      'round/spectrumSwapped': true,
+      usedCategorySpectrums: {
+        ...(data.usedCategorySpectrums || {}),
+        [round.categoryId]: usedForCategory,
+      },
+    })
+    return
   }
 
   const { index, spectrum, usedSpectrums } = pickAlternativeSpectrum(
@@ -1040,7 +1066,7 @@ export async function swapCaptainSpectrum(code, uid) {
     'round/left': spectrum.left,
     'round/right': spectrum.right,
     'round/spectrumIndex': index,
-    'round/targetCenter': Math.floor(Math.random() * 101),
+    'round/targetCenter': targetCenter,
     'round/spectrumSwapped': true,
     usedSpectrums,
   })
