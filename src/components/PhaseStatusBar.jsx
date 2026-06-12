@@ -2,6 +2,9 @@ import { DEFAULT_THEME } from '../categoryThemes'
 import { useCountdown } from '../hooks/usePhaseTimer'
 import { getPhaseStatus } from '../lib/phaseInfo'
 
+const TIMER_BASE = 'text-6xl font-black tabular-nums sm:text-7xl'
+const TIMER_URGENT = 'text-7xl font-black tabular-nums text-red-600 sm:text-8xl'
+
 export default function PhaseStatusBar({ round, room, players, userId, theme = DEFAULT_THEME }) {
   const status = getPhaseStatus(round, room, players, userId)
   const { remainingSec, expired } = useCountdown(
@@ -13,8 +16,10 @@ export default function PhaseStatusBar({ round, room, players, userId, theme = D
 
   const tone =
     status.tone === 'amber' ? theme.phaseAmber : theme.phaseViolet
-  const timerClass =
-    theme.timerLarge ?? 'text-5xl font-black tabular-nums sm:text-6xl'
+  const isUrgent = !expired && remainingSec <= 5
+  const timerClass = isUrgent
+    ? TIMER_URGENT
+    : (theme.timerLarge ?? TIMER_BASE)
 
   return (
     <section className={`sticky top-0 z-10 rounded-xl border px-4 py-4 shadow-sm ${tone}`}>
@@ -25,7 +30,7 @@ export default function PhaseStatusBar({ round, room, players, userId, theme = D
 
         {status.hasTimer && round?.phaseEndsAt != null && (
           <p
-            className={`shrink-0 leading-none ${timerClass} ${
+            className={`shrink-0 leading-none transition-[font-size,color] duration-200 ${timerClass} ${
               expired ? '!text-red-600' : ''
             }`}
           >

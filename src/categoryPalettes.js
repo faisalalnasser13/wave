@@ -27,7 +27,7 @@ export const CATEGORY_PALETTES = {
     scoreAccent: 'text-orange-800',
     revealHeader: 'border border-orange-600 bg-orange-700 text-white',
     revealHeaderSub: 'text-orange-100',
-    timerLarge: 'text-5xl font-black tabular-nums text-orange-700',
+    timerLarge: 'text-6xl font-black tabular-nums text-orange-700 sm:text-7xl',
   },
   emerald: {
     ...THEME_BASE,
@@ -47,7 +47,7 @@ export const CATEGORY_PALETTES = {
     scoreAccent: 'text-emerald-900',
     revealHeader: 'border border-emerald-700 bg-emerald-800 text-white',
     revealHeaderSub: 'text-emerald-100',
-    timerLarge: 'text-5xl font-black tabular-nums text-emerald-800',
+    timerLarge: 'text-6xl font-black tabular-nums text-emerald-800 sm:text-7xl',
   },
   violet: {
     ...THEME_BASE,
@@ -67,7 +67,7 @@ export const CATEGORY_PALETTES = {
     scoreAccent: 'text-violet-900',
     revealHeader: 'border border-violet-700 bg-violet-800 text-white',
     revealHeaderSub: 'text-violet-100',
-    timerLarge: 'text-5xl font-black tabular-nums text-violet-800',
+    timerLarge: 'text-6xl font-black tabular-nums text-violet-800 sm:text-7xl',
   },
   rose: {
     ...THEME_BASE,
@@ -87,7 +87,7 @@ export const CATEGORY_PALETTES = {
     scoreAccent: 'text-rose-900',
     revealHeader: 'border border-rose-700 bg-rose-800 text-white',
     revealHeaderSub: 'text-rose-100',
-    timerLarge: 'text-5xl font-black tabular-nums text-rose-800',
+    timerLarge: 'text-6xl font-black tabular-nums text-rose-800 sm:text-7xl',
   },
   sky: {
     ...THEME_BASE,
@@ -107,7 +107,7 @@ export const CATEGORY_PALETTES = {
     scoreAccent: 'text-sky-900',
     revealHeader: 'border border-sky-700 bg-sky-800 text-white',
     revealHeaderSub: 'text-sky-100',
-    timerLarge: 'text-5xl font-black tabular-nums text-sky-800',
+    timerLarge: 'text-6xl font-black tabular-nums text-sky-800 sm:text-7xl',
   },
 }
 

@@ -1,12 +1,9 @@
 /**
- * roundSeq values that become category (theme) rounds
+ * Category (theme) rounds — scheduled probabilistically in roundSchedule.js.
  *
  * To add a category: append one block here. Set `palette` to any key from
  * CATEGORY_PALETTES in categoryPalettes.js (orange, emerald, violet, rose, sky).
- * Only add a new palette when you need a color family that does not exist yet.
  */
-export const CATEGORY_ROUND_NUMBERS = [4, 6]
-
 export const CATEGORY_DEFS = {
   food: {
     id: 'food',
@@ -42,9 +39,6 @@ export const CATEGORY_DEFS = {
   },
 }
 
-export function isCategoryRoundNumber(roundSeq) {
-  return CATEGORY_ROUND_NUMBERS.includes(Number(roundSeq))
-}
 
 export function isCategoryRound(round) {
   return round?.roundType === 'category'

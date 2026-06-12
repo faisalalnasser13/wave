@@ -1,6 +1,3 @@
-/** roundSeq values that become duel rounds — keep disjoint from CATEGORY_ROUND_NUMBERS */
-export const LIGHTNING_ROUND_NUMBERS = [2]
-
 /** Player-facing name for lightning / duel rounds */
 export const DUEL_ROUND_LABEL = 'مبارزة'
 
@@ -14,10 +11,6 @@ export const DUEL_DECIDER_LABEL = 'جولة فاصلة'
 export const DUEL_DECIDER_SCORING_HINT = 'الفريق الأقرب يفوز باللعبة'
 
 export const LIGHTNING_POINTS = 2
-
-export function isLightningRoundNumber(roundSeq) {
-  return LIGHTNING_ROUND_NUMBERS.includes(Number(roundSeq))
-}
 
 export function isLightningRound(round) {
   return round?.roundType === 'lightning'

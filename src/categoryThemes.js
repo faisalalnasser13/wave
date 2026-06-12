@@ -47,7 +47,7 @@ const LIGHTNING_THEME = {
   scoreAccent: 'text-orange-400',
   revealHeader: 'bg-neutral-800 text-orange-50 border border-orange-500/40',
   revealHeaderSub: 'text-orange-300',
-  timerLarge: 'text-5xl font-black tabular-nums text-orange-400',
+  timerLarge: 'text-6xl font-black tabular-nums text-orange-400 sm:text-7xl',
 }
 
 export function getRoundTheme(round) {

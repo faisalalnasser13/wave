@@ -15,13 +15,11 @@ import { randomTeamNames } from './teamNames'
 import {
   getCategorySpectrum,
   isCategoryRound,
-  isCategoryRoundNumber,
   pickCategory,
   pickCategorySpectrum,
 } from '../categoryRounds'
 import {
   isLightningRound,
-  isLightningRoundNumber,
   lightningBothTeamsLocked,
   lightningCaptainTeam,
   lightningCluesReady,
@@ -31,6 +29,12 @@ import {
   lightningTeamScores,
 } from '../lightningRound'
 import { averageDialValues, usesAverageGuessing } from './guessAverage'
+import {
+  isRegularRound,
+  nextActiveTeamAfterScheduling,
+  pendingRegularTeamAfterRound,
+  rollNextRoundType,
+} from './roundSchedule'
 import { clampSpectrumValue } from './spectrumValue'
 import { collectRevealStatsUpdate } from './playerStats'
 import { SPECTRUMS } from '../words'
@@ -464,17 +468,25 @@ function scoresBeforeReveal(round, scoresAfter) {
   }
 }
 
-function buildRoundSetup(players, activeTeam, pools, timers, lastCaptain = {}, previousRoundSeq = 0) {
+function buildRoundSetup(
+  players,
+  activeTeam,
+  pools,
+  timers,
+  lastCaptain = {},
+  previousRoundSeq = 0,
+  roundType = 'normal',
+) {
   const roundSeq = previousRoundSeq + 1
   const usedSpectrums = pools?.usedSpectrums ?? {}
   const usedCategories = pools?.usedCategories ?? {}
   const usedCategorySpectrums = pools?.usedCategorySpectrums ?? {}
 
-  if (isLightningRoundNumber(roundSeq)) {
+  if (roundType === 'lightning') {
     return buildLightningRoundSetup(players, pools, timers, lastCaptain, roundSeq)
   }
 
-  if (isCategoryRoundNumber(roundSeq)) {
+  if (roundType === 'category') {
     return buildCategoryRoundSetup(
       players,
       activeTeam,
@@ -712,11 +724,14 @@ export async function startGame(code) {
   }
 
   const timers = normalizeTimers(room.timers)
-  const setup = buildRoundSetup(players, 'a', {}, timers, {})
+  const roundType = rollNextRoundType(1)
+  const setup = buildRoundSetup(players, 'a', {}, timers, {}, 0, roundType)
+  const nextActiveTeam = nextActiveTeamAfterScheduling(roundType, 'a')
 
-  const lastCaptain = isLightningRound(setup.round)
-    ? { a: setup.round.captains.a, b: setup.round.captains.b }
-    : { a: setup.round.captainId, b: null }
+  const lastCaptain = { a: null, b: null }
+  if (isRegularRound(setup.round)) {
+    lastCaptain[setup.round.activeTeam] = setup.round.captainId
+  }
 
   await update(roomRef(code), {
     ...updates,
@@ -728,6 +743,7 @@ export async function startGame(code) {
     usedCategories: setup.usedCategories,
     usedCategorySpectrums: setup.usedCategorySpectrums,
     lastCaptain,
+    nextActiveTeam,
     winner: null,
     round: setup.round,
   })
@@ -1325,11 +1341,12 @@ export async function tryStartNextRound(code) {
   }
 
   const players = Object.entries(data.players ?? {}).map(([id, p]) => ({ id, ...p }))
-  let nextTeam = opposingTeam(round.activeTeam)
-  if (teamPlayersSorted(players, nextTeam).length === 0) {
-    nextTeam = round.activeTeam
+
+  let pendingRegularTeam = pendingRegularTeamAfterRound(round, data)
+  if (teamPlayersSorted(players, pendingRegularTeam).length === 0) {
+    pendingRegularTeam = opposingTeam(pendingRegularTeam)
   }
-  if (teamPlayersSorted(players, nextTeam).length === 0) {
+  if (teamPlayersSorted(players, pendingRegularTeam).length === 0) {
     return false
   }
 
@@ -1338,26 +1355,31 @@ export async function tryStartNextRound(code) {
     usedCategories: data.usedCategories || {},
     usedCategorySpectrums: data.usedCategorySpectrums || {},
   }
+  const roundType = rollNextRoundType((round.roundSeq ?? 0) + 1)
   const setup = buildRoundSetup(
     players,
-    nextTeam,
+    pendingRegularTeam,
     pools,
     data.timers,
     data.lastCaptain ?? {},
     round.roundSeq ?? 0,
+    roundType,
   )
 
-  const lastCaptainUpdate = isLightningRound(setup.round)
-    ? { 'lastCaptain/a': setup.round.captains.a, 'lastCaptain/b': setup.round.captains.b }
-    : { [`lastCaptain/${nextTeam}`]: setup.round.captainId }
+  const nextActiveTeam = nextActiveTeamAfterScheduling(roundType, pendingRegularTeam)
 
-  await update(roomRef(code), {
+  const updates = {
     round: setup.round,
     usedSpectrums: setup.usedSpectrums,
     usedCategories: setup.usedCategories,
     usedCategorySpectrums: setup.usedCategorySpectrums,
-    ...lastCaptainUpdate,
-  })
+    nextActiveTeam,
+  }
+  if (isRegularRound(setup.round)) {
+    updates[`lastCaptain/${setup.round.activeTeam}`] = setup.round.captainId
+  }
+
+  await update(roomRef(code), updates)
   return true
 }
 
@@ -1378,6 +1400,7 @@ export async function resetToLobby(code, uid, room) {
     usedCategories: null,
     usedCategorySpectrums: null,
     lastCaptain: null,
+    nextActiveTeam: null,
     winner: null,
     round: null,
     playerStats: null,
