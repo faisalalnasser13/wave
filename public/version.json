@@ -1,8 +1,8 @@
 {
-  "version": "20260612230125-afc3b4b-dirty",
-  "buildTime": "2026-06-12T23:01:25.595Z",
-  "gitSha": "afc3b4b",
-  "dirty": true,
+  "version": "20260614042704-96a1322",
+  "buildTime": "2026-06-14T04:27:04.799Z",
+  "gitSha": "96a1322",
+  "dirty": false,
   "appName": "arabic-wavelength",
   "minClientVersion": null,
   "forceReload": false
