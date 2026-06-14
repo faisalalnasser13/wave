@@ -119,6 +119,17 @@ export default function LightningRevealPhase({
         </motion.p>
       )}
 
+      {round.lightningClueTimeoutMessage && (
+        <motion.p
+          className={`rounded-xl border px-4 py-3 text-center text-base font-bold leading-snug ${theme.revealHeader}`}
+          initial={{ opacity: 0, y: 8 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ delay: 0.42, duration: 0.35 }}
+        >
+          {round.lightningClueTimeoutMessage}
+        </motion.p>
+      )}
+
       <motion.div
         className={`flex justify-center gap-10 rounded-xl border px-4 py-4 ${theme.card}`}
         initial={{ opacity: 0, y: 10 }}

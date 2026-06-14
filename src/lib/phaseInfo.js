@@ -17,11 +17,11 @@ export function getPhaseStatus(round, room, players, userId) {
 
     switch (round.phase) {
       case 'clue': {
-        const hinting = [captainA, captainB].filter(Boolean).map((p) => p.name).join(' · ')
+        const nameA = captainA?.name ?? '—'
+        const nameB = captainB?.name ?? '—'
+        const captainsLine = `ب · ${nameB} ضد أ · ${nameA}`
         return {
-          headline: hinting
-            ? `${roundLabel} — ${hinting} يلمّح`
-            : `${roundLabel} — القائدان يلمّحان`,
+          headline: `${roundLabel} — ${captainsLine}`,
           hasTimer: true,
           tone: 'violet',
         }

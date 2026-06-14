@@ -101,7 +101,7 @@ export default function LightningGuessingPhase({
           left={spectrum.left}
           right={spectrum.right}
           targetCenter={round.targetCenter}
-          showTarget={false}
+          showTarget={isCaptain}
           markers={markers}
           averageMarkers={averageMarkers}
           selfId={userId}

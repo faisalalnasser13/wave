@@ -24,10 +24,10 @@ import {
   lightningBothTeamsLocked,
   lightningCaptainTeam,
   lightningCluesReady,
-  lightningDurationSec,
   lightningEligibleGuessers,
   lightningTeamLocked,
   lightningTeamScores,
+  LIGHTNING_CLUE_TIMEOUT_POINTS,
 } from '../lightningRound'
 import { averageDialValues, usesAverageGuessing } from './guessAverage'
 import {
@@ -248,6 +248,29 @@ function pickCaptain(players, team) {
   return nextCaptainId(players, team, null)
 }
 
+/** After a duel, persist both captains so rotation continues into the next round. */
+function lastCaptainStateAfterRound(finishedRound, roomLastCaptain) {
+  const lastCaptain = { ...(roomLastCaptain ?? {}) }
+  if (isLightningRound(finishedRound) && finishedRound.captains) {
+    lastCaptain.a = finishedRound.captains.a
+    lastCaptain.b = finishedRound.captains.b
+  }
+  return lastCaptain
+}
+
+function lastCaptainUpdatesForNewRound(setupRound) {
+  if (isRegularRound(setupRound)) {
+    return { [`lastCaptain/${setupRound.activeTeam}`]: setupRound.captainId }
+  }
+  if (isLightningRound(setupRound) && setupRound.captains) {
+    return {
+      'lastCaptain/a': setupRound.captains.a,
+      'lastCaptain/b': setupRound.captains.b,
+    }
+  }
+  return {}
+}
+
 /** Canonical word pair for a round — derive from category or global pool via spectrumIndex. */
 export function getRoundSpectrum(round) {
   if (isCategoryRound(round)) {
@@ -381,7 +404,7 @@ function buildLightningRoundSetup(players, pools, timers, lastCaptain, roundSeq)
       betLocked: null,
       betLockedAt: null,
       nextRequested: null,
-      ...phaseTimerFields(lightningDurationSec(t.clueSec)),
+      ...phaseTimerFields(t.clueSec),
     },
     usedSpectrums: nextUsed,
     usedCategories: pools?.usedCategories ?? {},
@@ -831,7 +854,7 @@ export async function beginLightningGuessing(code) {
     phase: 'guessing',
     left,
     right,
-    ...phaseTimerFields(lightningDurationSec(t.guessSec)),
+    ...phaseTimerFields(t.guessSec),
     dials: initialDials(eligible),
     teamGuesses: { a: null, b: null },
     teamGuessSubmissions: { a: {}, b: {} },
@@ -839,6 +862,82 @@ export async function beginLightningGuessing(code) {
     guess: null,
     guesserId: null,
   })
+}
+
+/** Host-only: duel clue timer expired — forfeit to reveal (+1 or 0). */
+export async function finalizeLightningClueOnTimeout(code) {
+  const snap = await get(roomRef(code))
+  if (!snap.exists()) return
+
+  const room = snap.val()
+  const round = room.round
+  if (!round || round.phase !== 'clue' || !isLightningRound(round)) return
+
+  const finishedA = Boolean(round.clueFinished?.a)
+  const finishedB = Boolean(round.clueFinished?.b)
+  if (finishedA && finishedB) return
+
+  const players = playersFromRoom(room)
+  const nameA = players.find((p) => p.id === round.captains?.a)?.name ?? 'القائد'
+  const nameB = players.find((p) => p.id === round.captains?.b)?.name ?? 'القائد'
+
+  let ptsA = 0
+  let ptsB = 0
+  let lightningWinner = null
+  let clueTimeoutMessage = null
+  let clueTimeoutBoth = false
+
+  if (!finishedA && !finishedB) {
+    clueTimeoutBoth = true
+    clueTimeoutMessage = `انتهى وقت ${nameA} و${nameB} — لم يُرسل تلميح`
+  } else if (!finishedA) {
+    ptsB = LIGHTNING_CLUE_TIMEOUT_POINTS
+    lightningWinner = 'b'
+    clueTimeoutMessage = `انتهى وقت ${nameA}!`
+  } else {
+    ptsA = LIGHTNING_CLUE_TIMEOUT_POINTS
+    lightningWinner = 'a'
+    clueTimeoutMessage = `انتهى وقت ${nameB}!`
+  }
+
+  const scores = room.scores ?? { a: 0, b: 0 }
+  const nextScores = {
+    a: (scores.a ?? 0) + ptsA,
+    b: (scores.b ?? 0) + ptsB,
+  }
+
+  const updates = {
+    'round/phase': 'reveal',
+    'round/lightningWinner': lightningWinner,
+    'round/lightningTieBreak': null,
+    'round/lightningExactGuessMatch': null,
+    'round/lightningPoints': { a: ptsA, b: ptsB },
+    'round/lightningClueTimeoutMessage': clueTimeoutMessage,
+    'round/lightningClueTimeoutBoth': clueTimeoutBoth || null,
+    'round/bandPoints': ptsA,
+    'round/betPoints': 0,
+    'round/betCorrect': false,
+    'round/phaseReadyAt': null,
+    'round/phaseEndsAt': null,
+    'round/nextRequested': null,
+    'round/submitRequested': null,
+  }
+
+  if (!round.isDecider) {
+    updates['scores/a'] = nextScores.a
+    updates['scores/b'] = nextScores.b
+  }
+
+  Object.assign(
+    updates,
+    collectRevealStatsUpdate(room, {
+      ...round,
+      lightningPoints: { a: ptsA, b: ptsB },
+      bandPoints: ptsA,
+    }),
+  )
+
+  await update(roomRef(code), updates)
 }
 
 async function applyLightningReveal(code, room, round) {
@@ -1031,8 +1130,6 @@ export async function swapCaptainSpectrum(code, uid) {
     throw new Error('لا يمكن تغيير الكلمات الآن')
   }
 
-  const targetCenter = Math.floor(Math.random() * 101)
-
   if (isCategoryRound(round)) {
     if (!round.categoryId) throw new Error('لا يمكن تغيير الكلمات الآن')
 
@@ -1047,7 +1144,6 @@ export async function swapCaptainSpectrum(code, uid) {
       'round/left': spectrum.left,
       'round/right': spectrum.right,
       'round/spectrumIndex': index,
-      'round/targetCenter': targetCenter,
       'round/spectrumSwapped': true,
       usedCategorySpectrums: {
         ...(data.usedCategorySpectrums || {}),
@@ -1066,7 +1162,6 @@ export async function swapCaptainSpectrum(code, uid) {
     'round/left': spectrum.left,
     'round/right': spectrum.right,
     'round/spectrumIndex': index,
-    'round/targetCenter': targetCenter,
     'round/spectrumSwapped': true,
     usedSpectrums,
   })
@@ -1321,13 +1416,39 @@ export async function tryStartNextRound(code) {
 
   if (round.isDecider) {
     const deciderWinner = round.lightningWinner
-    if (!deciderWinner) return false
-    await update(roomRef(code), {
-      status: 'finished',
-      winner: deciderWinner,
-      round: null,
-    })
-    return true
+    if (deciderWinner) {
+      await update(roomRef(code), {
+        status: 'finished',
+        winner: deciderWinner,
+        round: null,
+      })
+      return true
+    }
+    if (round.lightningClueTimeoutBoth) {
+      const players = Object.entries(data.players ?? {}).map(([id, p]) => ({ id, ...p }))
+      const pools = {
+        usedSpectrums: data.usedSpectrums || {},
+        usedCategories: data.usedCategories || {},
+        usedCategorySpectrums: data.usedCategorySpectrums || {},
+      }
+      const setup = buildLightningDeciderSetup(
+        players,
+        pools,
+        data.timers,
+        data.lastCaptain ?? {},
+        round.roundSeq ?? 0,
+      )
+      await update(roomRef(code), {
+        round: setup.round,
+        usedSpectrums: setup.usedSpectrums,
+        usedCategories: setup.usedCategories,
+        usedCategorySpectrums: setup.usedCategorySpectrums,
+        'lastCaptain/a': setup.round.captains.a,
+        'lastCaptain/b': setup.round.captains.b,
+      })
+      return true
+    }
+    return false
   }
 
   const before = scoresBeforeReveal(round, scores)
@@ -1382,12 +1503,13 @@ export async function tryStartNextRound(code) {
     usedCategorySpectrums: data.usedCategorySpectrums || {},
   }
   const roundType = rollNextRoundType((round.roundSeq ?? 0) + 1)
+  const lastCaptain = lastCaptainStateAfterRound(round, data.lastCaptain)
   const setup = buildRoundSetup(
     players,
     pendingRegularTeam,
     pools,
     data.timers,
-    data.lastCaptain ?? {},
+    lastCaptain,
     round.roundSeq ?? 0,
     roundType,
   )
@@ -1400,9 +1522,7 @@ export async function tryStartNextRound(code) {
     usedCategories: setup.usedCategories,
     usedCategorySpectrums: setup.usedCategorySpectrums,
     nextActiveTeam,
-  }
-  if (isRegularRound(setup.round)) {
-    updates[`lastCaptain/${setup.round.activeTeam}`] = setup.round.captainId
+    ...lastCaptainUpdatesForNewRound(setup.round),
   }
 
   await update(roomRef(code), updates)

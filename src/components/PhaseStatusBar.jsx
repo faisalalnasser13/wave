@@ -19,7 +19,7 @@ export default function PhaseStatusBar({ round, room, players, userId, theme = D
   const isUrgent = !expired && remainingSec <= 5
   const timerClass = isUrgent
     ? TIMER_URGENT
-    : (theme.timerLarge ?? TIMER_BASE)
+    : (theme.timerLarge || TIMER_BASE)
 
   return (
     <section className={`sticky top-0 z-10 rounded-xl border px-4 py-4 shadow-sm ${tone}`}>

@@ -9,6 +9,7 @@ import {
   beginLightningGuessing,
   beginLightningReveal,
   finalizeClueOnTimeout,
+  finalizeLightningClueOnTimeout,
   finalizeAverageGuessWhenReady,
   finalizeGuessOnTimeout,
   finalizeLightningGuessOnTimeout,
@@ -88,7 +89,7 @@ export function useHostCluePhase(code, room, userId) {
         if (round.phaseEndsAt && now >= round.phaseEndsAt) {
           advancingRef.current = true
           try {
-            await beginLightningGuessing(code)
+            await finalizeLightningClueOnTimeout(code)
           } catch {
             advancingRef.current = false
           }

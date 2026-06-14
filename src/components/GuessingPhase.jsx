@@ -15,7 +15,6 @@ export default function GuessingPhase({
   userId,
   onError,
   theme = DEFAULT_THEME,
-  roundHint = null,
 }) {
   const [busy, setBusy] = useState(false)
 
@@ -92,11 +91,6 @@ export default function GuessingPhase({
           selfId={userId}
           onDialChange={handleDialChange}
         />
-        {roundHint && (
-          <p className={`text-center text-sm ${theme.pageSubtitle ?? 'text-neutral-500'}`}>
-            {roundHint}
-          </p>
-        )}
       </section>
 
       {canSubmit && (

@@ -11,8 +11,8 @@ export function isRegularRound(round) {
 /** Upcoming round type from roundSeq (1-based). */
 export function rollNextRoundType(roundSeq, rng = Math.random) {
   const seq = Number(roundSeq)
-  if (seq <= 2) {
-    return rng() < CATEGORY_CHANCE ? 'category' : 'normal'
+  if (seq < LIGHTNING_MIN_ROUND_SEQ) {
+    return 'normal'
   }
   const u = rng()
   if (u < LIGHTNING_CHANCE) return 'lightning'

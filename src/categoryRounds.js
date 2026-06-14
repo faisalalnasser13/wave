@@ -10,7 +10,7 @@ export const CATEGORY_DEFS = {
     label: 'طعام',
     bannerIcon: '🍽️',
     palette: 'orange',
-    roundHint: 'كل الكلمات عن الطعام',
+    roundHint: 'طعام: يُسمح بالطعام فقط كتلميح',
     cluePlaceholder: 'مثال: تفاح',
     spectrums: [
       { left: 'حلو', right: 'حامض' },
@@ -45,7 +45,7 @@ export const CATEGORY_DEFS = {
     label: 'حيوانات',
     bannerIcon: '🦁',
     palette: 'emerald',
-    roundHint: 'كل الكلمات عن الحيوانات',
+    roundHint: 'حيوانات: يُسمح بالحيوان فقط كتلميح',
     cluePlaceholder: 'مثال: أسد',
     spectrums: [
       { left: 'أليف', right: 'بري' },
@@ -79,7 +79,7 @@ export const CATEGORY_DEFS = {
     label: 'مهن',
     bannerIcon: '💼',
     palette: 'violet',
-    roundHint: 'كل الكلمات عن المهن والوظائف',
+    roundHint: 'مهن: يُسمح بالمهنة فقط كتلميح',
     cluePlaceholder: 'مثال: طبيب',
     spectrums: [
       { left: 'عمل مكتبي', right: 'عمل ميداني' },
@@ -111,7 +111,7 @@ export const CATEGORY_DEFS = {
     label: 'أماكن',
     bannerIcon: '📍',
     palette: 'rose',
-    roundHint: 'كل الكلمات عن الأماكن',
+    roundHint: 'أماكن: يُسمح بالمكان فقط كتلميح',
     cluePlaceholder: 'مثال: مكتبة',
     spectrums: [
       { left: 'صاخب', right: 'هادئ' },
@@ -143,7 +143,7 @@ export const CATEGORY_DEFS = {
     label: 'جماد',
     bannerIcon: '📦',
     palette: 'sky',
-    roundHint: 'كل الكلمات عن الأشياء والأغراض',
+    roundHint: 'جماد: يُسمح بشيء مادي فقط كتلميح',
     cluePlaceholder: 'مثال: ملعقة',
     spectrums: [
       { left: 'ثقيل', right: 'خفيف' },

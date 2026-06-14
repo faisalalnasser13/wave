@@ -1,6 +1,9 @@
 /** Player-facing name for lightning / duel rounds */
 export const DUEL_ROUND_LABEL = 'مبارزة'
 
+/** Shown below the duel banner — how the round works */
+export const DUEL_RULE_HINT = 'كل قائد يعطي تلميحاً'
+
 /** Shown below the spectrum during duel clue/guess phases */
 export const DUEL_SCORING_HINT = 'الفريق الأقرب يحصل على نقطتين'
 
@@ -12,18 +15,15 @@ export const DUEL_DECIDER_SCORING_HINT = 'الفريق الأقرب يفوز ب�
 
 export const LIGHTNING_POINTS = 2
 
+/** Points when the opposing captain fails to submit a duel clue before time runs out. */
+export const LIGHTNING_CLUE_TIMEOUT_POINTS = 1
+
 export function isLightningRound(round) {
   return round?.roundType === 'lightning'
 }
 
 export function isLightningDeciderRound(round) {
   return isLightningRound(round) && round?.isDecider === true
-}
-
-export function lightningDurationSec(sec) {
-  const n = Number(sec)
-  if (!Number.isFinite(n)) return 10
-  return Math.max(10, Math.ceil(n / 2))
 }
 
 /**

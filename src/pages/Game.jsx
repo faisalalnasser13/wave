@@ -8,7 +8,7 @@ import {
   isCategoryRound,
 } from '../categoryRounds'
 import { APP_NAME } from '../appName'
-import { isLightningRound } from '../lightningRound'
+import { DUEL_RULE_HINT, isLightningRound } from '../lightningRound'
 import BettingPhase from '../components/BettingPhase'
 import CategoryBanner from '../components/CategoryBanner'
 import { CaptainClueInput, ClueDisplay } from '../components/CluePhase'
@@ -245,11 +245,23 @@ export default function Game() {
       )}
 
       {lightningRound && (
-        <LightningBanner theme={roundTheme} isDecider={round.isDecider === true} />
+        <>
+          <LightningBanner theme={roundTheme} isDecider={round.isDecider === true} />
+          <p className={`text-center text-sm ${roundTheme?.pageSubtitle ?? 'text-neutral-500'}`}>
+            {DUEL_RULE_HINT}
+          </p>
+        </>
       )}
 
       {categoryRound && !lightningRound && (
-        <CategoryBanner label={categoryLabel} icon={categoryBannerIcon} theme={roundTheme} />
+        <>
+          <CategoryBanner label={categoryLabel} icon={categoryBannerIcon} theme={roundTheme} />
+          {categoryRoundHint && (
+            <p className={`text-center text-sm ${roundTheme?.pageSubtitle ?? 'text-neutral-500'}`}>
+              {categoryRoundHint}
+            </p>
+          )}
+        </>
       )}
 
       {!inRevealPhase && (
@@ -296,11 +308,6 @@ export default function Game() {
               targetCenter={round.targetCenter}
               showTarget={isCaptain}
             />
-            {categoryRoundHint && (
-              <p className={`text-center text-sm ${roundTheme?.pageSubtitle ?? 'text-neutral-500'}`}>
-                {categoryRoundHint}
-              </p>
-            )}
           </section>
           {isCaptain && !clueSubmitted && canSwapSpectrum && (
             <Button
@@ -349,7 +356,6 @@ export default function Game() {
           userId={user.uid}
           onError={setError}
           theme={roundTheme}
-          roundHint={categoryRoundHint}
         />
       )}
 
