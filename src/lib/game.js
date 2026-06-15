@@ -1111,6 +1111,18 @@ export async function finalizeLightningGuessOnTimeout(code) {
   await applyLightningReveal(code, room, { ...round, teamGuesses: nextGuesses })
 }
 
+function canSwapSpectrumRound(round, uid) {
+  return (
+    round &&
+    round.phase === 'clue' &&
+    round.roundType !== 'lightning' &&
+    round.captainId === uid &&
+    !round.spectrumSwapped &&
+    !round.clue?.trim() &&
+    round.spectrumIndex != null
+  )
+}
+
 /** Captain-only: swap spectrum pair once per turn (clue phase, before hint submitted). */
 export async function swapCaptainSpectrum(code, uid) {
   const snap = await get(roomRef(code))
@@ -1118,53 +1130,69 @@ export async function swapCaptainSpectrum(code, uid) {
 
   const data = snap.val()
   const round = data.round
-  if (
-    !round ||
-    round.phase !== 'clue' ||
-    round.roundType === 'lightning' ||
-    round.captainId !== uid ||
-    round.spectrumSwapped ||
-    round.clue?.trim() ||
-    round.spectrumIndex == null
-  ) {
+  if (!canSwapSpectrumRound(round, uid)) {
     throw new Error('لا يمكن تغيير الكلمات الآن')
   }
+
+  const originalIndex = round.spectrumIndex
+  const originalCategoryId = round.categoryId
+
+  let nextIndex
+  let spectrum
+  let usedSpectrumsUpdate = null
+  let usedCategoryUpdate = null
 
   if (isCategoryRound(round)) {
     if (!round.categoryId) throw new Error('لا يمكن تغيير الكلمات الآن')
 
     const categoryUsed = data.usedCategorySpectrums?.[round.categoryId] ?? {}
-    const { index, spectrum, usedForCategory } = pickAlternativeCategorySpectrum(
+    const picked = pickAlternativeCategorySpectrum(
       round.categoryId,
       categoryUsed,
       round.spectrumIndex,
     )
-
-    await update(roomRef(code), {
-      'round/left': spectrum.left,
-      'round/right': spectrum.right,
-      'round/spectrumIndex': index,
-      'round/spectrumSwapped': true,
-      usedCategorySpectrums: {
-        ...(data.usedCategorySpectrums || {}),
-        [round.categoryId]: usedForCategory,
-      },
-    })
-    return
+    nextIndex = picked.index
+    spectrum = picked.spectrum
+    usedCategoryUpdate = {
+      ...(data.usedCategorySpectrums || {}),
+      [round.categoryId]: picked.usedForCategory,
+    }
+  } else {
+    const picked = pickAlternativeSpectrum(data.usedSpectrums || {}, round.spectrumIndex)
+    nextIndex = picked.index
+    spectrum = picked.spectrum
+    usedSpectrumsUpdate = picked.usedSpectrums
   }
 
-  const { index, spectrum, usedSpectrums } = pickAlternativeSpectrum(
-    data.usedSpectrums || {},
-    round.spectrumIndex,
-  )
+  const txResult = await runTransaction(roundRef(code), (current) => {
+    if (!canSwapSpectrumRound(current, uid)) return undefined
 
-  await update(roomRef(code), {
-    'round/left': spectrum.left,
-    'round/right': spectrum.right,
-    'round/spectrumIndex': index,
-    'round/spectrumSwapped': true,
-    usedSpectrums,
+    if (isCategoryRound(current)) {
+      if (current.categoryId !== originalCategoryId || current.spectrumIndex !== originalIndex) {
+        return undefined
+      }
+    } else if (current.spectrumIndex !== originalIndex) {
+      return undefined
+    }
+
+    return {
+      ...current,
+      left: spectrum.left,
+      right: spectrum.right,
+      spectrumIndex: nextIndex,
+      spectrumSwapped: true,
+    }
   })
+
+  if (!txResult.committed) {
+    throw new Error('لا يمكن تغيير الكلمات الآن')
+  }
+
+  if (usedCategoryUpdate) {
+    await update(roomRef(code), { usedCategorySpectrums: usedCategoryUpdate })
+  } else {
+    await update(roomRef(code), { usedSpectrums: usedSpectrumsUpdate })
+  }
 }
 
 /** Host-only: clue timer expired with no hint — 0 points, skip betting → reveal. */
@@ -1424,7 +1452,7 @@ export async function tryStartNextRound(code) {
       })
       return true
     }
-    if (round.lightningClueTimeoutBoth) {
+    if (!deciderWinner) {
       const players = Object.entries(data.players ?? {}).map(([id, p]) => ({ id, ...p }))
       const pools = {
         usedSpectrums: data.usedSpectrums || {},
@@ -1448,7 +1476,6 @@ export async function tryStartNextRound(code) {
       })
       return true
     }
-    return false
   }
 
   const before = scoresBeforeReveal(round, scores)

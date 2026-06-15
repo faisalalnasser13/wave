@@ -24,9 +24,17 @@ export default function PhaseStatusBar({ round, room, players, userId, theme = D
   return (
     <section className={`sticky top-0 z-10 rounded-xl border px-4 py-4 shadow-sm ${tone}`}>
       <div className="flex items-center justify-between gap-4">
-        <p className="min-w-0 flex-1 text-right text-xl font-bold leading-tight sm:text-2xl">
-          {status.headline}
-        </p>
+        {status.duelMatchup ? (
+          <div className="min-w-0 flex-1 flex flex-col items-center gap-0.5 text-center text-xl font-bold leading-tight sm:text-2xl">
+            <p>{status.duelMatchup.top}</p>
+            <p className="text-base font-semibold opacity-70 sm:text-lg">ضد</p>
+            <p>{status.duelMatchup.bottom}</p>
+          </div>
+        ) : (
+          <p className="min-w-0 flex-1 text-right text-xl font-bold leading-tight sm:text-2xl">
+            {status.headline}
+          </p>
+        )}
 
         {status.hasTimer && round?.phaseEndsAt != null && (
           <p

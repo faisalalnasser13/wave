@@ -19,6 +19,7 @@ export const TEAM_COLORS = {
     pickBtn:
       'border-2 border-blue-600 bg-blue-50 text-blue-900 hover:bg-blue-100',
     pickRing: 'ring-2 ring-blue-400',
+    row: 'border-2 border-blue-600 bg-blue-50',
     score: 'text-blue-700',
     nameRing: 'ring-2 ring-blue-500 ring-offset-1',
     nameText: 'text-blue-900',
@@ -34,6 +35,7 @@ export const TEAM_COLORS = {
     side: 'red',
     pickBtn: 'border-2 border-red-600 bg-red-50 text-red-900 hover:bg-red-100',
     pickRing: 'ring-2 ring-red-400',
+    row: 'border-2 border-red-600 bg-red-50',
     score: 'text-red-700',
     nameRing: 'ring-2 ring-red-500 ring-offset-1',
     nameText: 'text-red-900',
@@ -90,10 +92,16 @@ export function assignGuesserMarkerColors(markers) {
   return markers
 }
 
+export function playerRowClasses(team) {
+  const theme = getTeamColors(team)
+  if (!theme) return 'rounded-xl border border-neutral-200 bg-white'
+  return `rounded-xl ${theme.row}`
+}
+
 export function playerNameClasses(team) {
   const theme = getTeamColors(team)
   if (!theme) return 'font-medium text-neutral-800'
-  return `rounded-md px-1.5 py-0.5 font-medium ${theme.nameText} ${theme.nameRing}`
+  return `font-medium ${theme.nameText}`
 }
 
 export function playerTeamLabelClasses(team) {

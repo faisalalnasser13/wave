@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
+import { APP_NAME } from '../appName'
 import TimerSettings from '../components/TimerSettings'
 import VersionNotice from '../components/VersionNotice'
 import { Button, PageShell, TextInput } from '../components/ui'
@@ -22,6 +23,7 @@ import { isValidRoomCode, normalizeRoomCode } from '../lib/roomCode'
 import {
   getTeamColors,
   playerNameClasses,
+  playerRowClasses,
   playerTeamLabelClasses,
 } from '../lib/teamColors'
 import { getSavedPlayerName, rememberPlayerName } from '../lib/playerName'
@@ -191,7 +193,7 @@ export default function Lobby() {
 
   if (!authReady || !roomLoaded || (joining && !me)) {
     return (
-      <PageShell title="الردهة" subtitle={`رمز الغرفة: ${code}`}>
+      <PageShell title={APP_NAME} subtitle={`رمز الغرفة: ${code}`}>
         <p className="text-center text-neutral-500">جاري التحميل...</p>
       </PageShell>
     )
@@ -199,7 +201,7 @@ export default function Lobby() {
 
   if (!room) {
     return (
-      <PageShell title="الردهة" subtitle={`رمز الغرفة: ${code}`}>
+      <PageShell title={APP_NAME} subtitle={`رمز الغرفة: ${code}`}>
         <p className="rounded-xl bg-red-50 px-4 py-3 text-center text-red-700">
           الغرفة غير موجودة — تحقق من الرمز
         </p>
@@ -212,7 +214,7 @@ export default function Lobby() {
 
   if (!me) {
     return (
-      <PageShell title="الردهة" subtitle={`رمز الغرفة: ${code}`}>
+      <PageShell title={APP_NAME} subtitle={`رمز الغرفة: ${code}`}>
         <p className="text-center text-neutral-600">أدخل اسمك للانضمام إلى الغرفة</p>
         <form className="flex flex-col gap-4" onSubmit={handleGuestJoin}>
           <label className="flex flex-col gap-2">
@@ -240,7 +242,7 @@ export default function Lobby() {
   }
 
   return (
-    <PageShell title="الردهة" subtitle={`رمز الغرفة: ${code}`}>
+    <PageShell title={APP_NAME} subtitle={`رمز الغرفة: ${code}`}>
       <VersionNotice versionState={versionState} />
 
       {inGame && !me.team && (
@@ -270,7 +272,7 @@ export default function Lobby() {
           {players.map((player) => (
             <li
               key={player.id}
-              className="flex min-h-14 items-center justify-between rounded-xl border border-neutral-200 bg-white px-4 py-3"
+              className={`flex min-h-14 items-center justify-between px-4 py-3 ${playerRowClasses(player.team)}`}
             >
               <span className={player.team ? playerNameClasses(player.team) : 'font-medium'}>
                 {player.name}

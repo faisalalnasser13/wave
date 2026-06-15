@@ -19,9 +19,8 @@ export function getPhaseStatus(round, room, players, userId) {
       case 'clue': {
         const nameA = captainA?.name ?? '—'
         const nameB = captainB?.name ?? '—'
-        const captainsLine = `ب · ${nameB} ضد أ · ${nameA}`
         return {
-          headline: `${roundLabel} — ${captainsLine}`,
+          duelMatchup: { top: nameB, bottom: nameA },
           hasTimer: true,
           tone: 'violet',
         }

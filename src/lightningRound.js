@@ -1,3 +1,5 @@
+import { scoreBand } from './lib/scoring.js'
+
 /** Player-facing name for lightning / duel rounds */
 export const DUEL_ROUND_LABEL = 'مبارزة'
 
@@ -5,15 +7,13 @@ export const DUEL_ROUND_LABEL = 'مبارزة'
 export const DUEL_RULE_HINT = 'كل قائد يعطي تلميحاً'
 
 /** Shown below the spectrum during duel clue/guess phases */
-export const DUEL_SCORING_HINT = 'الفريق الأقرب يحصل على نقطتين'
+export const DUEL_SCORING_HINT = 'الأقرب داخل الهدف يحصل على نقاط التصويبة — والآخر صفر'
 
 /** Banner suffix when duel round decides the whole game */
 export const DUEL_DECIDER_LABEL = 'جولة فاصلة'
 
 /** Shown below the spectrum on a decider duel */
-export const DUEL_DECIDER_SCORING_HINT = 'الفريق الأقرب يفوز باللعبة'
-
-export const LIGHTNING_POINTS = 2
+export const DUEL_DECIDER_SCORING_HINT = 'الأقرب داخل الهدف يفوز باللعبة'
 
 /** Points when the opposing captain fails to submit a duel clue before time runs out. */
 export const LIGHTNING_CLUE_TIMEOUT_POINTS = 1
@@ -27,8 +27,8 @@ export function isLightningDeciderRound(round) {
 }
 
 /**
- * Closest team to target wins 2 pts.
- * Equal distance → earlier lock wins (tieBreak, no 0–0).
+ * Band scoring: closer team gets scoreBand(guess); loser gets 0.
+ * Both outside target → 0–0. Equal distance → first lock wins band points.
  */
 export function lightningTeamScores(guessA, guessB, targetCenter, lockedAtA, lockedAtB) {
   const valA = Number(guessA ?? 50)
@@ -36,25 +36,32 @@ export function lightningTeamScores(guessA, guessB, targetCenter, lockedAtA, loc
   const target = Number(targetCenter)
   const distA = Math.abs(valA - target)
   const distB = Math.abs(valB - target)
+  const bandA = scoreBand(valA, target)
+  const bandB = scoreBand(valB, target)
+
+  if (bandA === 0 && bandB === 0) {
+    return { a: 0, b: 0, winner: null, tieBreak: false, exactGuessMatch: valA === valB }
+  }
 
   if (distA < distB) {
-    return { a: LIGHTNING_POINTS, b: 0, winner: 'a', tieBreak: false, exactGuessMatch: false }
+    return { a: bandA, b: 0, winner: 'a', tieBreak: false, exactGuessMatch: false }
   }
   if (distB < distA) {
-    return { a: 0, b: LIGHTNING_POINTS, winner: 'b', tieBreak: false, exactGuessMatch: false }
+    return { a: 0, b: bandB, winner: 'b', tieBreak: false, exactGuessMatch: false }
   }
 
   const tA = Number(lockedAtA)
   const tB = Number(lockedAtB)
+  const exactGuessMatch = valA === valB
   if (Number.isFinite(tA) && Number.isFinite(tB) && tA !== tB) {
-    const exactGuessMatch = valA === valB
+    const band = bandA
     if (tA < tB) {
-      return { a: LIGHTNING_POINTS, b: 0, winner: 'a', tieBreak: true, exactGuessMatch }
+      return { a: band, b: 0, winner: 'a', tieBreak: true, exactGuessMatch }
     }
-    return { a: 0, b: LIGHTNING_POINTS, winner: 'b', tieBreak: true, exactGuessMatch }
+    return { a: 0, b: band, winner: 'b', tieBreak: true, exactGuessMatch }
   }
 
-  return { a: 0, b: 0, winner: null, tieBreak: false, exactGuessMatch: false }
+  return { a: 0, b: 0, winner: null, tieBreak: false, exactGuessMatch }
 }
 
 /** Reveal copy when equal distance — first lock wins. */
