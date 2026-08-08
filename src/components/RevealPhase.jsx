@@ -78,23 +78,23 @@ export default function RevealPhase({
       </section>
 
       <motion.section
+        dir="ltr"
         className={`flex justify-center gap-8 rounded-xl border px-4 py-4 text-center ${theme.card}`}
         initial={{ opacity: 0, y: 10 }}
         animate={{ opacity: 1, y: 0 }}
         transition={{ delay: 0.5, duration: 0.35 }}
       >
-        <div>
-          <p className="text-xs opacity-60">{teamDisplay(activeTeam, room)}</p>
-          <p className={`text-4xl font-black tabular-nums ${getTeamColors(activeTeam).score}`}>
-            +{bandPoints}
-          </p>
-        </div>
-        <div>
-          <p className="text-xs opacity-60">{teamDisplay(opposing, room)}</p>
-          <p className={`text-4xl font-black tabular-nums ${getTeamColors(opposing).score}`}>
-            +{betPoints}
-          </p>
-        </div>
+        {['a', 'b'].map((team) => {
+          const points = team === activeTeam ? bandPoints : team === opposing ? betPoints : 0
+          return (
+            <div key={team}>
+              <p className="text-xs opacity-60">{teamDisplay(team, room)}</p>
+              <p className={`text-4xl font-black tabular-nums ${getTeamColors(team).score}`}>
+                +{points}
+              </p>
+            </div>
+          )
+        })}
       </motion.section>
 
       {!round.guessTimedOut && round.bet?.direction && (

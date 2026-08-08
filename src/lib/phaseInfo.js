@@ -1,4 +1,4 @@
-import { DUEL_DECIDER_LABEL, DUEL_ROUND_LABEL, isLightningDeciderRound, isLightningRound } from '../lightningRound'
+import { isLightningRound } from '../lightningRound'
 import { getOpposingTeam, teamDisplay } from './game'
 
 export function getPhaseStatus(round, room, players, userId) {
@@ -12,8 +12,6 @@ export function getPhaseStatus(round, room, players, userId) {
   if (lightningRound) {
     const captainA = players.find((p) => p.id === round.captains?.a)
     const captainB = players.find((p) => p.id === round.captains?.b)
-    const decider = isLightningDeciderRound(round)
-    const roundLabel = decider ? `${DUEL_ROUND_LABEL} — ${DUEL_DECIDER_LABEL}` : DUEL_ROUND_LABEL
 
     switch (round.phase) {
       case 'clue': {
@@ -27,7 +25,7 @@ export function getPhaseStatus(round, room, players, userId) {
       }
       case 'guessing':
         return {
-          headline: `${roundLabel} — الفريقان يخمّن`,
+          headline: 'التخمين…',
           hasTimer: true,
           tone: 'violet',
         }

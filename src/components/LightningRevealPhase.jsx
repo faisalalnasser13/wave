@@ -71,7 +71,7 @@ export default function LightningRevealPhase({
         cardClass={theme.card}
       />
 
-      <div className="grid grid-cols-2 gap-3">
+      <div dir="ltr" className="grid grid-cols-2 gap-3">
         {['a', 'b'].map((team) => (
           <div
             key={team}
@@ -131,6 +131,7 @@ export default function LightningRevealPhase({
       )}
 
       <motion.div
+        dir="ltr"
         className={`flex justify-center gap-10 rounded-xl border px-4 py-4 ${theme.card}`}
         initial={{ opacity: 0, y: 10 }}
         animate={{ opacity: 1, y: 0 }}

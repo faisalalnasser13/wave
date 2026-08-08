@@ -23,6 +23,7 @@ export default function BettingPhase({
   )
   const opposing = getOpposingTeam(room)
   const onOpposingTeam = me?.team === opposing
+  const isCaptain = round.captainId === me?.id
   const chosen = round.bet?.direction ?? null
   const betPlaced = chosen != null
   const hasClue = Boolean(round.clue?.trim())
@@ -54,7 +55,7 @@ export default function BettingPhase({
           activeTeam={round.activeTeam}
           guessAverageUsed={round.guessAverageUsed}
           targetCenter={round.targetCenter}
-          showTarget={false}
+          showTarget={isCaptain}
         />
       </section>
 
