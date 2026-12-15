@@ -1,7 +1,7 @@
 export const BUILD_INFO = {
-  "version": "20260615172515-1a4db07",
-  "buildTime": "2026-06-15T17:25:15.157Z",
-  "gitSha": "1a4db07",
+  "version": "20261215175737-e7800f9",
+  "buildTime": "2026-12-15T17:57:37.105Z",
+  "gitSha": "e7800f9",
   "dirty": false,
   "appName": "arabic-wavelength",
   "minClientVersion": null,
