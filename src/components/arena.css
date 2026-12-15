@@ -99,6 +99,10 @@
 }
 .arena-hero > span { font-size:14px;font-weight:700 }
 .arena-hero h2 { font-size:clamp(30px,10vw,48px);font-weight:900;line-height:1.45 }
+.captain-hints { display:grid;grid-template-columns:repeat(2,minmax(0,1fr));margin:8px 0 }
+.captain-hints .arena-hero { margin:0;padding:14px 8px;grid-template-columns:minmax(0,1fr) }
+.captain-hints .arena-hero h2 { color:var(--side);font-size:clamp(20px,6vw,28px);max-width:100% }
+.captain-hints .arena-waves { opacity:.14 }
 .arena-hero input {
   width:80%;min-width:0;padding:10px;background:white;border:1px solid #998cac;
   border-radius:14px;font-size:22px;text-align:center;color:var(--ink);
@@ -115,6 +119,13 @@
 .arena-track .text-lg { font-weight:800;font-size:19px }
 .arena-axis { display:flex;justify-content:space-between;color:var(--dim);font:600 12px system-ui;margin-top:-8px }
 .arena-track .h-5 { width:min(170px,80%);margin:4px auto 0 }
+.opponent-note { font-size:13px;color:var(--dim);margin-bottom:6px }
+.opponent-labels { position:relative;pointer-events:none }
+.opponent-labels span {
+  position:absolute;display:flex;gap:3px;width:max-content;max-width:100%;white-space:nowrap;
+  font-size:14px;line-height:23px;font-weight:800;
+}
+.opponent-labels bdi { overflow:hidden;text-overflow:ellipsis }
 .dial-strip { --strip-height:26px;position:relative;user-select:none }
 .arena .ready { color:#067454 }
 .arena-hint { color:var(--dim);font-size:14px;padding:18px 4px }

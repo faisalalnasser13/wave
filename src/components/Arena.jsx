@@ -31,13 +31,15 @@ export function Arena({ code, round, room, userId, onError, children }) {
 function Clock({ round }) {
   const { remainingSec, remainingMs, started } = useCountdown(round.phaseEndsAt, round.phaseReadyAt)
   const pulse = countdownWarning(round.phase, remainingMs, started)
+  const orange = started && remainingMs > 11000 && remainingMs <= 15000
+  const clockColor = pulse ? '#bd2035' : orange ? '#c45800' : 'var(--wave-primary)'
   const duration = Math.max(1, round.phaseEndsAt - round.phaseReadyAt)
   const progress = Math.min(100, remainingMs / duration * 100)
   return (
     <>
       <div className="arena-clock" role="timer"
         data-warning={pulse ? (pulse.clockSolid ? 'solid' : 'ring') : undefined} style={{ '--progress': progress + '%',
-        '--clock': pulse !== null ? '#bd2035' : 'var(--wave-primary)' }}>
+        '--clock': clockColor }}>
         <b dir="ltr">{Math.floor(remainingSec / 60)}:{String(remainingSec % 60).padStart(2, '0')}</b>
         <small>{round.phase === 'clue' ? 'التلميح' : 'التخمين'}</small>
       </div>

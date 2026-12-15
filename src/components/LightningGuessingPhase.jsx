@@ -35,12 +35,14 @@ export default function LightningGuessingPhase({
   const expired = usePhaseExpired(round.phaseEndsAt)
   const canSubmit = !expired && eligibleNow && !teamLocked && !hasSubmitted
 
-  // Scope both the pins and the averages before building the dial and its legend.
+  // Captains watch the opposition. Guessers and spectators see their own team.
+  const opponent = myTeam === 'a' ? 'b' : 'a'
+  const visibleTeam = isCaptain ? opponent : myTeam
   const visibleGuessers = useMemo(() => {
-    const eligible = lightningEligibleGuessers(players, round).filter(p =>
-      !round.teamGuesses?.[p.team]?.missedClue && !round.teamGuesses?.[p.team]?.noGuess)
-    return isCaptain ? eligible : eligible.filter(p => p.team === myTeam)
-  }, [players, round, isCaptain, myTeam])
+    const result = round.teamGuesses?.[visibleTeam]
+    if (result?.missedClue || result?.noGuess) return []
+    return lightningEligibleGuessers(players, round).filter(p => p.team === visibleTeam)
+  }, [players, round, visibleTeam])
 
   const allTeamSubs = round.teamGuessSubmissions ?? {}
 
@@ -58,17 +60,10 @@ export default function LightningGuessingPhase({
   )
 
   const averageMarkers = useMemo(() => {
-    return ['a', 'b']
-      .map((team) => {
-        const teamEligible = visibleGuessers.filter((p) => p.team === team)
-        if (!usesAverageGuessing(teamEligible.length)) return null
-        const subs = round.teamGuessSubmissions?.[team] ?? {}
-        const avg = liveAverageMarker(subs)
-        if (!avg) return null
-        return { id: `avg-${team}`, value: avg.value, team }
-      })
-      .filter(Boolean)
-  }, [visibleGuessers, round.teamGuessSubmissions])
+    if (!usesAverageGuessing(visibleGuessers.length)) return []
+    const avg = liveAverageMarker(round.teamGuessSubmissions?.[visibleTeam])
+    return avg ? [{ id: `avg-${visibleTeam}`, value: avg.value, team: visibleTeam }] : []
+  }, [visibleGuessers.length, visibleTeam, round.teamGuessSubmissions])
 
   const lastSentRef = useRef(null)
 
@@ -96,29 +91,43 @@ export default function LightningGuessingPhase({
   const name = players.find(p => p.id === round.captains?.[myTeam])?.name ?? 'القائد'
   const missed = round.teamGuesses?.[myTeam]?.missedClue
   const hint = expired ? 'انتهى وقت التخمين' : missed ? 'انتهى وقت التلميح، بانتظار الفريق الآخر'
-    : isCaptain ? 'تشاهد مؤشرات الفريقين'
+    : isCaptain ? (visibleGuessers.length ? null : 'لا توجد تخمينات للفريق المنافس')
     : !eligibleNow ? 'تشاهد فريقك الآن · ستشارك في الجولة التالية'
     : teamLocked ? 'تم تأكيد تخمين فريقك'
     : hasSubmitted ? 'تم تأكيد تخمينك، بانتظار زملائك'
     : 'اسحب مؤشرك ثم أكّد تخمينك'
   return (
     <div className="arena-play">
-      <WaveClue team={myTeam} label={isCaptain ? 'تلميحك' : 'تلميح ' + name}>
-        <h2>{myClue || 'بلا تلميح'}</h2>
-      </WaveClue>
+      {isCaptain ? (
+        <div className="captain-hints">
+          {['a', 'b'].map(team => (
+            <WaveClue key={team} team={team} label={team === myTeam ? 'تلميحك' : 'تلميح المنافس'}>
+              <h2 dir="auto">{round.clues?.[team] || 'بلا تلميح'}</h2>
+            </WaveClue>
+          ))}
+        </div>
+      ) : (
+        <WaveClue team={myTeam} label={'تلميح ' + name}>
+          <h2>{myClue || 'بلا تلميح'}</h2>
+        </WaveClue>
+      )}
       <section className="arena-track">
+        {isCaptain && markers.length > 0 && (
+          <p className="opponent-note">تشاهد تخمينات الفريق المنافس</p>
+        )}
         <SpectrumDial
           left={spectrum.left}
           right={spectrum.right}
           targetCenter={round.targetCenter}
           showTarget={isCaptain}
+          labelOpponents={isCaptain}
           markers={markers}
           averageMarkers={averageMarkers}
           selfId={userId}
           onDialChange={handleDialChange}
         />
       </section>
-      <p className="arena-hint" role="status">{hint}</p>
+      {hint && <p className="arena-hint" role="status">{hint}</p>}
       {canSubmit && <div className="arena-foot">
         <button className="arena-action" onClick={handleSubmit} disabled={busy}>تأكيد التخمين</button>
       </div>}

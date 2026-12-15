@@ -78,6 +78,12 @@ try {
       return renderToStaticMarkup(createElement(MatchHeader, {room, round, userId: 'p'}))
     }
     assert.doesNotMatch(header(10000, 2000), /arena-alert/)
+    assert.match(header(16000, -200), /var\(--wave-primary\)/)
+    assert.match(header(15000, -100), /#c45800/)
+    assert.match(header(12000, -200), /#c45800/)
+    assert.doesNotMatch(header(12000, -200), /arena-alert/)
+    assert.doesNotMatch(header(15000, 2000), /#c45800/)
+    assert.match(header(11000, -100), /#bd2035/)
     assert.match(header(10000, -500), /arena-alert/)
     assert.match(header(10000, -5000), /data-warning="solid"/)
     assert.doesNotMatch(header(10000, 2000), /data-warning/)
@@ -273,10 +279,28 @@ try {
       if (round.phase === 'clue') assert.equal(html.includes('<input'), Object.values(round.captains).includes(userId))
       if (round.phase === 'guessing') {
         assert.ok(html.includes(userId[0] === 'a' ? 'تلميح-ثلج-١' : 'تلميح-شمس-٢'))
-        assert.ok(!html.includes(userId[0] === 'b' ? 'تلميح-ثلج-١' : 'تلميح-شمس-٢'))
         const captain = Object.values(round.captains).includes(userId)
+        assert.equal(html.includes(userId[0] === 'b' ? 'تلميح-ثلج-١' : 'تلميح-شمس-٢'), captain)
+        assert.equal(html.includes('تلميح المنافس'), captain)
+        if (captain) {
+          for (const team of ['a','b']) {
+            const label = team === userId[0] ? 'تلميحك' : 'تلميح المنافس'
+            assert.ok(html.includes('<span>' + label + '</span><h2 dir="auto">' + round.clues[team] + '</h2>'))
+          }
+        }
+        assert.equal(html.includes('تشاهد تخمينات الفريق المنافس'), captain)
+        assert.equal(html.includes('class="opponent-labels"'), captain)
+        if (captain) {
+          const labels = html.split('class="opponent-labels"')[1].split('class="pin-lane"')[0]
+          for (const id of ids.filter(id => !Object.values(round.captains).includes(id))) {
+            const name = '<bdi>' + id + '</bdi>'
+            assert.equal(labels.includes(name), id[0] !== userId[0])
+            assert.equal(html.split(name).length - 1, id[0] !== userId[0] ? 1 : 0)
+          }
+        }
+        assert.equal((html.match(/class="guess-pin(?: chosen)?"/g) ?? []).length,2)
         for (const team of ['a', 'b']) {
-          const visible = captain || team === userId[0]
+          const visible = captain ? team !== userId[0] : team === userId[0]
           for (const id of ids.filter(id => id[0] === team && id !== round.captains[team])) {
             assert.equal(html.includes('>' + id + (id === userId ? ' (أنت)' : '')), visible,
               `${userId} viewing ${id} during guessing`)
@@ -291,6 +315,8 @@ try {
         }
       }
       if (round.phase === 'reveal') {
+        assert.equal((html.match(/class="guess-pin"/g) ?? []).length,4)
+        assert.equal((html.match(/data-mean=/g) ?? []).length,2)
         assert.doesNotMatch(html,/المجموع|الفوز عند/)
         const [scores, track] = html.split('<section class="arena-track result-track">')
         assert.doesNotMatch(scores, /result-clue/)
