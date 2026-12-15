@@ -291,6 +291,8 @@ try {
       }
       if (round.phase === 'reveal') {
         assert.doesNotMatch(html,/المجموع|الفوز عند/)
+        const hints = [...html.matchAll(/class="result-clue" dir="auto">([^<]+)</g)]
+        assert.deepEqual(hints.map(m=>m[1]), [round.clues.a, round.clues.b])
         assert.equal(html.includes('ابدأ الجولة التالية'),userId === 'a1' && round.roundSeq !== 13)
         assert.equal(html.includes('بانتظار المضيف'),userId !== 'a1')
         assert.equal(html.includes('قائدا الجولة القادمة'),round.roundSeq !== 13)
@@ -428,7 +430,13 @@ try {
   assert.deepEqual(rematch.scores,{a:0,b:0})
   await game.finalizeLightningClueOnTimeout(code)
   await waitForReveal()
-  assert.deepEqual((await read()).round.lightningPoints, {a:0,b:0})
+  const noHints = await read()
+  assert.deepEqual(noHints.round.lightningPoints, {a:0,b:0})
+  const noHintView = renderToStaticMarkup(createElement(components.reveal, {
+    code,room:noHints,round:noHints.round,userId:'a1',players:roster,
+    spectrum:game.getRoundSpectrum(noHints.round),
+  }))
+  assert.equal(noHintView.match(/بلا تلميح/g)?.length,2)
   console.log('Passed untimed captain screens, host-only Continue, stale and duplicate taps, start and end buffers')
   console.log('Passed independent bands, tied finish, overtime totals, final screen, rematch and double timeout')
 

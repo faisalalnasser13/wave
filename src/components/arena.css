@@ -163,6 +163,7 @@
 .result-board { background:white;border:1px solid var(--line);border-radius:20px;overflow:hidden }
 .result-columns { display:grid;grid-template-columns:repeat(2,minmax(0,1fr)) }
 .result-columns section {
+  display:flex;flex-direction:column;min-width:0;
   color:var(--side);padding:13px 9% 17px;
   background:linear-gradient(color-mix(in srgb,var(--side) 7%,white),white 70%);
 }
@@ -171,8 +172,9 @@
 }
 .result-columns .team-badge,.result-name { font-size:18px;font-weight:800 }
 .result-columns .crest { width:28px;height:30px }
-.result-columns strong { display:block;font:850 54px/1.12 system-ui;letter-spacing:-2px }
-.result-score { font:800 32px/1.15 system-ui;margin:14px 0 9px }
+.result-clue { margin:6px 0 8px;color:var(--ink);font-size:17px;font-weight:800;line-height:1.5;overflow-wrap:anywhere }
+.result-columns strong { margin-top:auto;font:800 36px/1.12 system-ui;letter-spacing:-1px }
+.result-score { font:800 32px/1.15 system-ui;margin:8px 0 9px }
 .result-score small { font-size:16px;font-weight:600 }
 .result-meter { display:flex;gap:2%;height:9px }
 .result-meter:has(i:nth-child(21)) { gap:1px }
