@@ -291,8 +291,11 @@ try {
       }
       if (round.phase === 'reveal') {
         assert.doesNotMatch(html,/المجموع|الفوز عند/)
-        const hints = [...html.matchAll(/class="result-clue" dir="auto">([^<]+)</g)]
-        assert.deepEqual(hints.map(m=>m[1]), [round.clues.a, round.clues.b])
+        const [scores, track] = html.split('<section class="arena-track result-track">')
+        assert.doesNotMatch(scores, /result-clue/)
+        assert.match(track, /^<div class="result-columns result-hints">/)
+        const hints = [...track.split('class="pin-spectrum"')[0].matchAll(/data-side="([ab])" class="result-clue" dir="auto">([^<]+)</g)]
+        assert.deepEqual(hints.map(m=>m.slice(1)), [['a',round.clues.a], ['b',round.clues.b]])
         assert.equal(html.includes('ابدأ الجولة التالية'),userId === 'a1' && round.roundSeq !== 13)
         assert.equal(html.includes('بانتظار المضيف'),userId !== 'a1')
         assert.equal(html.includes('قائدا الجولة القادمة'),round.roundSeq !== 13)

@@ -30,7 +30,6 @@ export default function LightningRevealPhase({ code, room, round, userId, spectr
             const score = room.scores[team]
             return <section key={team} data-side={team}>
               <h3><TeamBadge team={team} room={room}/></h3>
-              <p className="result-clue" dir="auto">{round.clues?.[team] || 'بلا تلميح'}</p>
               <strong dir="ltr">+{round.lightningPoints[team]}</strong>
               <div className="result-score" dir="ltr">{score} <small>/ {goal}</small></div>
               <div className="result-meter" aria-hidden="true">
@@ -40,6 +39,13 @@ export default function LightningRevealPhase({ code, room, round, userId, spectr
           })}
         </div>
         <section className="arena-track result-track">
+          <div className="result-columns result-hints">
+            {teams.map(team => (
+              <p key={team} data-side={team} className="result-clue" dir="auto">
+                {round.clues?.[team] || 'بلا تلميح'}
+              </p>
+            ))}
+          </div>
           <SpectrumRevealBar {...spectrum}
             submissionMarkers={lightningSubmissionMarkers(players, round)}
             averageMarkers={lightningAverageMarkerValues(round)}

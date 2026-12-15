@@ -172,8 +172,9 @@
 }
 .result-columns .team-badge,.result-name { font-size:18px;font-weight:800 }
 .result-columns .crest { width:28px;height:30px }
-.result-clue { margin:6px 0 8px;color:var(--ink);font-size:17px;font-weight:800;line-height:1.5;overflow-wrap:anywhere }
-.result-columns strong { margin-top:auto;font:800 36px/1.12 system-ui;letter-spacing:-1px }
+.result-hints { margin:2px -12px 6px;align-items:center }
+.result-clue { padding:0 8px;color:var(--side);font-size:17px;font-weight:800;line-height:1.5;overflow-wrap:anywhere }
+.result-columns strong { margin-top:7px;font:800 36px/1.12 system-ui;letter-spacing:-1px }
 .result-score { font:800 32px/1.15 system-ui;margin:8px 0 9px }
 .result-score small { font-size:16px;font-weight:600 }
 .result-meter { display:flex;gap:2%;height:9px }
