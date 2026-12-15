@@ -100,7 +100,7 @@ export default function Game() {
 
   const spectrum = round ? getRoundSpectrum(round) : null
   const roundKey = round
-    ? `${round.roundSeq ?? 0}-${round.phase}-${round.spectrumIndex ?? 0}`
+    ? `${round.id ?? round.roundSeq ?? 0}-${round.phase}-${round.spectrumIndex ?? 0}`
     : 'idle'
 
   async function handleClueSubmit(clueText) {
@@ -108,7 +108,7 @@ export default function Game() {
     setBusy(true)
     setError(null)
     try {
-      await submitLightningClue(code, user.uid, clueText)
+      await submitLightningClue(code, user.uid, clueText, round.id)
     } catch (err) {
       setError(err.message)
     } finally {

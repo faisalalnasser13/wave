@@ -23,6 +23,7 @@ const server = await createServer({
 })
 let unsubscribe
 try {
+  const { dialValue } = await server.ssrLoadModule('/src/lib/spectrumValue.js')
   const game = await server.ssrLoadModule('/src/lib/game.js')
   const { CaptainMatchup, RoundEnd } = await server.ssrLoadModule('/src/components/RoundTransition.jsx')
   const { countdownWarning, phaseRemainingMs, PHASE_START_BUFFER_MS, ROUND_END_BUFFER_MS } =
@@ -468,7 +469,7 @@ try {
   await game.setPlayerTeam(code,'a0','a')
   await game.reconcileRoom(code)
   const joined = await read()
-  assert.equal(joined.round.dials.a0,50)
+  assert.equal(joined.round.dials.a0.value,50)
   assert.equal(joined.round.phaseEndsAt,beforeJoin.phaseEndsAt)
   assert.deepEqual(joined.round.teamGuessSubmissions,beforeJoin.teamGuessSubmissions)
   await assert.rejects(game.setPlayerTeam(code,'a0','b'),/تغيير الفريق/)
@@ -510,7 +511,7 @@ try {
   await game.submitLightningClue(code,'a2','يوم')
   await game.submitLightningClue(code,'b2','شهر')
   await game.beginLightningGuessing(code)
-  for (const id of ['a0','a4','b4','b5']) assert.equal((await read()).round.dials[id],50)
+  for (const id of ['a0','a4','b4','b5']) assert.equal((await read()).round.dials[id].value,50)
   await game.submitLightningGuess(code,'a0')
   const stale = {connected:false,lastSeen:Date.now()-game.PRESENCE_GRACE_MS-1000}
   const disconnected = await read()
@@ -530,6 +531,28 @@ try {
   console.log('Passed mid-game guesses, privacy, locks, reconnect, cleanup, captain rotation and finished rooms')
 
   const raceRoom = { ...started, players:{...started.players, newcomer:{name:'newcomer',isHost:false}} }
+  const expiredRound = { ...raceRoom.round,phaseEndsAt:Date.now()-1 }
+  await set(roomRef,{...raceRoom,round:expiredRound})
+  await assert.rejects(game.submitLightningGuess(code,'a2',expiredRound.id,expiredRound.targetCenter))
+  assert.equal(await game.setDial(code,'a2',91),false)
+  assert.equal((await read()).round.teamGuessSubmissions,undefined)
+  await set(roomRef,{...raceRoom, round:{...expiredRound,phase:'clue',clueFinished:{a:false,b:false}}})
+  await assert.rejects(game.submitLightningClue(code,'a1','late',expiredRound.id))
+  assert.equal((await read()).round.clueFinished.a,false)
+  await set(roomRef,{...raceRoom, round:{...raceRoom.round,phase:'clue',clueFinished:{a:false,b:false}}})
+  await assert.rejects(game.submitLightningClue(code,'a1','stale','different-round'))
+  await game.finalizeLightningClueOnTimeout(code,'different-round')
+  assert.equal((await read()).round.phase,'clue')
+  await set(roomRef,raceRoom)
+  await assert.rejects(game.submitLightningGuess(code,'a2','different-round',75))
+  await game.finalizeLightningGuessOnTimeout(code,'different-round')
+  assert.equal((await read()).round.phase,'guessing')
+  const staleRoom = {...raceRoom,round:{...raceRoom.round,id:'old-id'}}
+  assert.equal(await game.setDial(code,'a2',92,staleRoom),false)
+  assert.equal(dialValue((await read()).round,'a2'),50)
+  await game.submitLightningGuess(code,'a2',raceRoom.round.id,68.5)
+  assert.equal((await read()).round.teamGuessSubmissions.a.a2,68.5)
+  console.log('Passed expired submissions, stale round events and final drag position')
   await set(roomRef,raceRoom)
   await game.submitLightningGuess(code,'a2')
   await Promise.all([game.setPlayerTeam(code,'newcomer','a'),game.submitLightningGuess(code,'a3')])

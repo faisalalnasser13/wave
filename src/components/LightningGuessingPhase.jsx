@@ -1,3 +1,5 @@
+import { dialValue } from '../lib/spectrumValue'
+import { usePhaseExpired } from '../hooks/usePhaseTimer'
 import { useCallback, useMemo, useRef, useState } from 'react'
 import { WaveClue } from './Arena'
 import { liveAverageMarker, usesAverageGuessing } from '../lib/guessAverage'
@@ -30,7 +32,8 @@ export default function LightningGuessingPhase({
   const teamSubs = myTeam ? round.teamGuessSubmissions?.[myTeam] ?? {} : {}
   const hasSubmitted = teamSubs[userId] != null
   const eligibleNow = isRoundGuesser(round, userId, myTeam)
-  const canSubmit = eligibleNow && !teamLocked && !hasSubmitted
+  const expired = usePhaseExpired(round.phaseEndsAt)
+  const canSubmit = !expired && eligibleNow && !teamLocked && !hasSubmitted
 
   // Scope both the pins and the averages before building the dial and its legend.
   const visibleGuessers = useMemo(() => {
@@ -47,11 +50,11 @@ export default function LightningGuessingPhase({
         roster: round.guessers,
         valueFor: (p) => {
           const teamSub = allTeamSubs[p.team]?.[p.id]
-          return teamSub != null ? teamSub : round.dials?.[p.id] ?? 50
+          return teamSub != null ? teamSub : dialValue(round, p.id)
         },
         canDragFor: (p) => p.id === userId && canSubmit,
       }).map(marker => ({ ...marker, confirmed: allTeamSubs[marker.team]?.[marker.id] != null })),
-    [visibleGuessers, allTeamSubs, round.dials, round.guessers, userId, canSubmit],
+    [visibleGuessers, allTeamSubs, round, userId, canSubmit],
   )
 
   const averageMarkers = useMemo(() => {
@@ -73,16 +76,16 @@ export default function LightningGuessingPhase({
     (value) => {
       if (lastSentRef.current === value) return
       lastSentRef.current = value
-      setDial(code, userId, value).catch((err) => onError(err.message))
+      setDial(code, userId, value, room).catch((err) => onError(err.message))
     },
-    [code, userId, onError],
+    [code, userId, room, onError],
   )
 
   async function handleSubmit() {
     if (!canSubmit) return
     setBusy(true)
     try {
-      await submitLightningGuess(code, userId)
+      await submitLightningGuess(code, userId, round.id, lastSentRef.current)
     } catch (err) {
       onError(err.message)
     } finally {
@@ -92,7 +95,7 @@ export default function LightningGuessingPhase({
 
   const name = players.find(p => p.id === round.captains?.[myTeam])?.name ?? 'القائد'
   const missed = round.teamGuesses?.[myTeam]?.missedClue
-  const hint = missed ? 'انتهى وقت التلميح، بانتظار الفريق الآخر'
+  const hint = expired ? 'انتهى وقت التخمين' : missed ? 'انتهى وقت التلميح، بانتظار الفريق الآخر'
     : isCaptain ? 'تشاهد مؤشرات الفريقين'
     : !eligibleNow ? 'تشاهد فريقك الآن · ستشارك في الجولة التالية'
     : teamLocked ? 'تم تأكيد تخمين فريقك'

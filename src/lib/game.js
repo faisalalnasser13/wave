@@ -1,4 +1,4 @@
-import { get, onDisconnect, onValue, ref, runTransaction, serverTimestamp, set, update } from 'firebase/database'
+import { get, onDisconnect, onValue, ref, runTransaction, serverTimestamp, update } from 'firebase/database'
 import { db } from '../firebase'
 import { generateRoomCode, isValidRoomCode, normalizeRoomCode } from './roomCode'
 import {
@@ -20,7 +20,7 @@ import {
   lightningTeamScores,
 } from '../lightningRound'
 import { averageDialValues } from './guessAverage'
-import { clampSpectrumValue } from './spectrumValue'
+import { clampSpectrumValue, dialValue } from './spectrumValue'
 import { computeRevealStatDeltas } from './playerStats'
 import { SPECTRUMS } from '../words'
 import { BUILD_INFO } from '../buildInfo'
@@ -63,8 +63,23 @@ function dialRef(code, uid) {
   return ref(db, `game/${code}/round/dials/${uid}`)
 }
 
-function initialDials(eligible) {
-  return Object.fromEntries(eligible.map((p) => [p.id, 50]))
+// Timed actions must never be queued against a disconnected client's cache.
+let connected = false
+onValue(ref(db, '.info/connected'), snapshot => { connected = snapshot.val() === true })
+
+function acceptsInput(round, phase, roundId) {
+  return connected && !!roundId && isLightningRound(round) && round.id === roundId &&
+    round.phase === phase && (round.phaseEndsAt == null || Date.now() < round.phaseEndsAt)
+}
+
+// Store the identity with the value so a conditional write can be scoped to one
+// player's pin without contending with every other drag on the room.
+function freshDial(round) {
+  return { roundId: round.id, value: 50 }
+}
+
+function initialDials(eligible, round) {
+  return Object.fromEntries(eligible.map(p => [p.id, freshDial(round)]))
 }
 
 function isEligibleGuesser(room, uid) {
@@ -325,7 +340,7 @@ export async function setPlayerTeam(code, uid, team) {
       const joinOrder = 1 + Math.max(0, ...Object.values(round.guessers).map(p => p.joinOrder ?? 0))
       round.guessers[uid] = {team:nextTeam, name:player.name ?? '—', joinOrder}
       round.dials ??= {}
-      round.dials[uid] = 50
+      round.dials[uid] = freshDial(round)
       if (round.teamGuesses?.[nextTeam]?.noGuess) delete round.teamGuesses[nextTeam]
     }
     player.team = nextTeam
@@ -433,32 +448,29 @@ export async function startGame(code) {
   })
 }
 
-export async function submitLightningClue(code, uid, clue) {
+export async function submitLightningClue(code, uid, clue, roundId) {
   const trimmed = clue.trim().slice(0, 40)
-  if (!trimmed) {
-    throw new Error('أدخل تلميحاً')
-  }
-
-  const snap = await get(roomRef(code))
-  if (!snap.exists()) throw new Error('لا يمكن إرسال التلميح الآن')
-
-  const round = snap.val().round
-  const team = lightningCaptainTeam(round, uid)
-  if (!isLightningRound(round) || round.phase !== 'clue' || !team || round.clueFinished?.[team]) {
-    throw new Error('لا يمكن إرسال التلميح الآن')
-  }
-
-  await update(roundRef(code), {
-    [`clues/${team}`]: trimmed,
-    [`clueFinished/${team}`]: true,
-  })
+  if (!trimmed) throw new Error('أدخل تلميحاً')
+  if (!connected) throw new Error('انقطع الاتصال، حاول مجدداً')
+  const expected = roundId ?? (await get(roundRef(code))).val()?.id
+  const result = await runTransaction(roundRef(code), round => {
+    if (!acceptsInput(round, 'clue', expected)) return
+    const team = lightningCaptainTeam(round, uid)
+    if (!team || round.clueFinished?.[team]) return
+    return {
+      ...round,
+      clues: { ...round.clues, [team]: trimmed },
+      clueFinished: { ...round.clueFinished, [team]: true },
+    }
+  }, { applyLocally: false })
+  if (!result.committed) throw new Error('لا يمكن إرسال التلميح الآن')
 }
 
 // A missed clue closes only that team's turn. The other team still guesses.
-async function startGuessing(code, expired) {
+async function startGuessing(code, expired, roundId) {
   await runTransaction(roomRef(code), room => {
     const round = room?.round
-    if (!isLightningRound(round) || round.phase !== 'clue') return
+    if (!isLightningRound(round) || round.phase !== 'clue' || (roundId && round.id !== roundId)) return
     if (!expired && !lightningCluesReady(round)) return
     const eligible = lightningEligibleGuessers(playersFromRoom(room), round)
       .filter(player => round.clueFinished?.[player.team])
@@ -468,19 +480,19 @@ async function startGuessing(code, expired) {
       else if (!eligible.some(p => p.team === team)) teamGuesses[team] = { noGuess: true }
     }
     const guessers = Object.fromEntries(eligible.map(({id, team, name}) => [id, {team, name:name ?? '—'}]))
-    const next = { ...round, phase: 'guessing', teamGuesses, guessers, dials: initialDials(eligible),
+    const next = { ...round, phase: 'guessing', teamGuesses, guessers, dials: initialDials(eligible, round),
       ...phaseTimerFields(normalizeTimers(room.timers).guessSec) }
     if (lightningBothTeamsLocked(next)) return closeRound(room, next)
     return { ...room, round: next }
   })
 }
 
-export function beginLightningGuessing(code) {
-  return startGuessing(code, false)
+export function beginLightningGuessing(code, roundId) {
+  return startGuessing(code, false, roundId)
 }
 
-export function finalizeLightningClueOnTimeout(code) {
-  return startGuessing(code, true)
+export function finalizeLightningClueOnTimeout(code, roundId) {
+  return startGuessing(code, true, roundId)
 }
 
 // Freeze submissions for the shared results buffer, including rounds with no clues.
@@ -518,10 +530,10 @@ function revealRoom(room, round) {
 }
 
 // Freeze the final guesses before the reveal buffer starts.
-async function finishGuessing(code, expired) {
+async function finishGuessing(code, expired, roundId) {
   await runTransaction(roomRef(code), room => {
     const round = room?.round
-    if (!isLightningRound(round) || round.phase !== 'guessing') return
+    if (!isLightningRound(round) || round.phase !== 'guessing' || (roundId && round.id !== roundId)) return
     if (!expired && !lightningBothTeamsLocked(round)) return
     const teamGuesses = { ...round.teamGuesses }
     for (const team of ['a', 'b']) {
@@ -534,16 +546,17 @@ async function finishGuessing(code, expired) {
   })
 }
 
-export function beginLightningReveal(code) {
-  return finishGuessing(code, false)
+export function beginLightningReveal(code, roundId) {
+  return finishGuessing(code, false, roundId)
 }
 
-export function finalizeLightningGuessOnTimeout(code) {
-  return finishGuessing(code, true)
+export function finalizeLightningGuessOnTimeout(code, roundId) {
+  return finishGuessing(code, true, roundId)
 }
 
 /** Lightning: per-team guess — averaged when 2+ guessers on a team confirm. */
-export async function submitLightningGuess(code, uid) {
+export async function submitLightningGuess(code, uid, roundId, finalValue) {
+  if (!connected) throw new Error('انقطع الاتصال، حاول مجدداً')
   const snap = await get(roomRef(code))
   if (!snap.exists()) throw new Error('لا يمكنك التخمين الآن')
 
@@ -551,7 +564,7 @@ export async function submitLightningGuess(code, uid) {
   const round = room.round
   const player = room.players?.[uid]
 
-  if (!round || round.phase !== 'guessing' || !isLightningRound(round)) {
+  if (!acceptsInput(round, 'guessing', roundId ?? round?.id)) {
     throw new Error('لا يمكنك التخمين الآن')
   }
   if (!player?.team || (player.team !== 'a' && player.team !== 'b')) {
@@ -572,9 +585,8 @@ export async function submitLightningGuess(code, uid) {
   }
 
   // Commit the last submission and the team lock together, even on simultaneous taps.
-  await runTransaction(roundRef(code), current => {
-    if (!isLightningRound(current) || current.phase !== 'guessing' ||
-        current.id !== round.id || !isRoundGuesser(current, uid, team) ||
+  const result = await runTransaction(roundRef(code), current => {
+    if (!acceptsInput(current, 'guessing', round.id) || !isRoundGuesser(current, uid, team) ||
         lightningTeamLocked(current, team) || current.teamGuessSubmissions?.[team]?.[uid] != null) return
     // On a transaction retry a new teammate may have joined since the initial read.
     const roster = current.guessers
@@ -582,24 +594,39 @@ export async function submitLightningGuess(code, uid) {
         .map(([id,p]) => ({...p,id}))
       : playersFromRoom(room)
     const eligible = lightningTeamEligibleGuessers(roster, current, team)
-    const subs = { ...current.teamGuessSubmissions?.[team], [uid]: current.dials?.[uid] ?? 50 }
+    const value = finalValue == null ? dialValue(current, uid) : clampSpectrumValue(finalValue)
+    const subs = { ...current.teamGuessSubmissions?.[team], [uid]: value }
     current.teamGuessSubmissions = { ...current.teamGuessSubmissions, [team]: subs }
     if (eligible.every(p => subs[p.id] != null)) {
       const resolved = resolveGuessFromSubmissions(eligible, subs)
       current.teamGuesses = { ...current.teamGuesses, [team]: resolved }
     }
     return current
-  })
+  }, { applyLocally: false })
+  if (!result.committed) throw new Error('لا يمكنك التخمين الآن')
 }
 
-/** Eligible guesser writes their own dial position. */
-export async function setDial(code, uid, value) {
+/** The caller supplies the room it rendered, before any asynchronous work. */
+export async function setDial(code, uid, value, renderedRoom) {
+  if (!connected) return false
+  const room = renderedRoom ?? (await get(roomRef(code))).val()
+  const round = room?.round
+  if (!acceptsInput(round, 'guessing', round?.id) || !isEligibleGuesser(room, uid)) return false
   const clamped = clampSpectrumValue(value)
-  const snap = await get(roomRef(code))
-  if (!snap.exists()) return
-  const room = snap.val()
-  if (!isEligibleGuesser(room, uid)) return
-  await set(dialRef(code, uid), clamped)
+  if (typeof round.dials?.[uid] === 'number') {
+    // A room already in progress on the previous build uses numeric dials.
+    const result = await runTransaction(roundRef(code), current => {
+      if (!acceptsInput(current, 'guessing', round.id) ||
+          !isEligibleGuesser({ ...room, round: current }, uid)) return
+      return { ...current, dials: { ...current.dials, [uid]: clamped } }
+    })
+    return result.committed
+  }
+  const result = await runTransaction(dialRef(code, uid), dial => {
+    if (dial?.roundId !== round.id || !acceptsInput(round, 'guessing', round.id)) return
+    return { roundId: round.id, value: clamped }
+  })
+  return result.committed
 }
 
 /** Host-only: reset game back to lobby. */
@@ -707,7 +734,7 @@ export async function reconcileRoom(code) {
     }
     if (round.phase === 'guessing') {
       const eligible = lightningEligibleGuessers(players, round)
-      const dials = Object.fromEntries(eligible.map(p => [p.id, round.dials?.[p.id] ?? 50]))
+      const dials = Object.fromEntries(eligible.map(p => [p.id, round.dials?.[p.id] ?? freshDial(round)]))
       for (const team of ['a','b']) {
         if (lightningTeamLocked(round, team)) continue
         const teamPlayers = eligible.filter(p => p.team === team)

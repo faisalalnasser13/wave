@@ -40,6 +40,16 @@ export function useCountdown(phaseEndsAt, phaseReadyAt) {
   }
 }
 
+export function usePhaseExpired(endsAt) {
+  const [, refresh] = useState(0)
+  useEffect(() => {
+    if (endsAt == null) return
+    const timer = setTimeout(() => refresh(n => n + 1), Math.max(0, endsAt - Date.now()) + 1)
+    return () => clearTimeout(timer)
+  }, [endsAt])
+  return endsAt != null && Date.now() >= endsAt
+}
+
 function useHostPhase(code, room, userId, phase, ready, advance, timeout) {
   const roomRef = useRef(room)
   roomRef.current = room
@@ -55,7 +65,7 @@ function useHostPhase(code, room, userId, phase, ready, advance, timeout) {
       if (!action) return
       busy = true
       try {
-        await action(code)
+        await action(code, round.id)
       } catch (error) {
         console.warn('Retrying phase transition', error.code)
       } finally {

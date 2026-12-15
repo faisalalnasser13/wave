@@ -1,3 +1,4 @@
+import { usePhaseExpired } from '../hooks/usePhaseTimer'
 import { useState } from 'react'
 import { isLightningCaptain, teamDisplay } from '../lib/game'
 import { WaveClue } from './Arena'
@@ -7,7 +8,8 @@ export default function LightningCluePhase({ round, room, spectrum, players, use
   const [clue, setClue] = useState('')
   const team = players.find(p => p.id === userId)?.team
   const captain = isLightningCaptain(round, userId)
-  const canWrite = captain && !round.clueFinished?.[team]
+  const expired = usePhaseExpired(round.phaseEndsAt)
+  const canWrite = !expired && captain && !round.clueFinished?.[team]
   const submitted = round.clues?.[team]
   const name = players.find(p => p.id === round.captains?.[team])?.name
   return (
