@@ -1,159 +1,66 @@
-import { useMemo } from 'react'
-import { motion } from 'framer-motion'
-import { DEFAULT_THEME } from '../categoryThemes'
-import {
-  lightningAverageMarkerValues,
-  lightningSubmissionMarkers,
-} from '../lib/guessAverage'
-import { getTeamColors } from '../lib/teamColors'
+import { lightningAverageMarkerValues, lightningSubmissionMarkers } from '../lib/guessAverage'
+import { getTargetScore, nextCaptains, advanceFromReveal, teamDisplay } from '../lib/game'
+import { getWinner } from '../lib/scoring'
 import SpectrumRevealBar from './SpectrumRevealBar'
-import Scoreboard from './Scoreboard'
-import { Button } from './ui'
-import { DUEL_DECIDER_LABEL, duelTieBreakMessage } from '../lightningRound'
-import { getScores, getTargetScore, requestNextRound, teamDisplay } from '../lib/game'
+import { TeamBadge } from './TeamCrest'
 
-export default function LightningRevealPhase({
-  code,
-  room,
-  round,
-  spectrum,
-  players,
-  onError,
-  busy,
-  setBusy,
-  theme = DEFAULT_THEME,
-}) {
-  const scores = getScores(room)
-  const targetScore = getTargetScore(room)
-  const pts = round.lightningPoints ?? { a: 0, b: 0 }
-  const isDecider = round.isDecider === true
-  const tieBreakMessage =
-    round.lightningTieBreak && round.lightningWinner
-      ? duelTieBreakMessage(
-          round.lightningWinner,
-          teamDisplay(round.lightningWinner, room),
-          round.lightningExactGuessMatch,
-        )
-      : null
-  const deciderWinnerMessage =
-    isDecider && round.lightningWinner
-      ? `فاز ${teamDisplay(round.lightningWinner, room)} باللعبة — ${DUEL_DECIDER_LABEL}`
-      : null
-
-  const submissionMarkers = useMemo(
-    () => lightningSubmissionMarkers(players, round),
-    [players, round],
-  )
-  const averageMarkers = useMemo(
-    () => lightningAverageMarkerValues(round),
-    [round],
-  )
-
+export default function LightningRevealPhase({ code, room, round, userId, spectrum, players, onError, busy, setBusy }) {
+  const goal = getTargetScore(room)
+  const winner = getWinner(room.scores, goal)
+  const tied = !winner && room.scores.a >= goal
+  const captains = winner ? null : nextCaptains(room)
+  const host = room.players?.[userId]?.isHost
+  const teams = ['a', 'b']
   async function handleContinue() {
     setBusy(true)
     try {
-      await requestNextRound(code)
+      await advanceFromReveal(code, userId, round.id)
     } catch (err) {
       onError(err.message)
     } finally {
       setBusy(false)
     }
   }
-
   return (
-    <>
-      <Scoreboard
-        scores={scores}
-        targetScore={targetScore}
-        teamNames={room.teamNames}
-        players={players}
-        large
-        cardClass={theme.card}
-      />
-
-      <div dir="ltr" className="grid grid-cols-2 gap-3">
-        {['a', 'b'].map((team) => (
-          <div
-            key={team}
-            className={`rounded-xl border px-3 py-4 text-center ${theme.card}`}
-          >
-            <p className="text-xs opacity-50">{teamDisplay(team, room)}</p>
-            <p className="mt-1 text-2xl font-bold leading-snug">
-              {round.clues?.[team]?.trim() || '—'}
-            </p>
-          </div>
-        ))}
+    <div className="arena-play">
+      <h2 className="arena-result">نتيجة الجولة</h2>
+      <div className="result-board">
+        <div className="result-columns" aria-live="polite">
+          {teams.map(team => {
+            const score = room.scores[team]
+            return <section key={team} data-side={team}>
+              <h3><TeamBadge team={team} room={room}/></h3>
+              <strong dir="ltr">+{round.lightningPoints[team]}</strong>
+              <div className="result-score" dir="ltr">{score} <small>/ {goal}</small></div>
+              <div className="result-meter" aria-hidden="true">
+                {Array.from({length: goal}, (_, i) => <i key={i} className={i < score ? 'filled' : ''}/>)}
+              </div>
+            </section>
+          })}
+        </div>
+        <section className="arena-track result-track">
+          <SpectrumRevealBar {...spectrum}
+            submissionMarkers={lightningSubmissionMarkers(players, round)}
+            averageMarkers={lightningAverageMarkerValues(round)}
+            targetCenter={round.targetCenter} />
+        </section>
       </div>
-
-      <section className={`rounded-xl border p-4 ${theme.card}`}>
-        <SpectrumRevealBar
-          left={spectrum.left}
-          right={spectrum.right}
-          submissionMarkers={submissionMarkers}
-          averageMarkers={averageMarkers}
-          targetCenter={round.targetCenter}
-          showTarget
-          animateTarget
-        />
-      </section>
-
-      {deciderWinnerMessage && (
-        <motion.p
-          className={`rounded-xl border px-4 py-3 text-center text-lg font-bold leading-snug ${theme.revealHeader}`}
-          initial={{ opacity: 0, y: 8 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ delay: 0.4, duration: 0.35 }}
-        >
-          {deciderWinnerMessage}
-        </motion.p>
-      )}
-
-      {tieBreakMessage && (
-        <motion.p
-          className={`rounded-xl border px-4 py-3 text-center text-base font-bold leading-snug ${theme.revealHeader}`}
-          initial={{ opacity: 0, y: 8 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ delay: 0.45, duration: 0.35 }}
-        >
-          {tieBreakMessage}
-        </motion.p>
-      )}
-
-      {round.lightningClueTimeoutMessage && (
-        <motion.p
-          className={`rounded-xl border px-4 py-3 text-center text-base font-bold leading-snug ${theme.revealHeader}`}
-          initial={{ opacity: 0, y: 8 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ delay: 0.42, duration: 0.35 }}
-        >
-          {round.lightningClueTimeoutMessage}
-        </motion.p>
-      )}
-
-      <motion.div
-        dir="ltr"
-        className={`flex justify-center gap-10 rounded-xl border px-4 py-4 ${theme.card}`}
-        initial={{ opacity: 0, y: 10 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ delay: 0.5, duration: 0.35 }}
-      >
-        {['a', 'b'].map((team) => (
-          <div key={team} className="text-center">
-            <p className="text-xs opacity-60">{teamDisplay(team, room)}</p>
-            <p className={`text-4xl font-black tabular-nums ${getTeamColors(team).score}`}>
-              +{pts[team] ?? 0}
-            </p>
-          </div>
-        ))}
-      </motion.div>
-
-      <Button
-        onClick={handleContinue}
-        disabled={busy || round.nextRequested}
-        className={theme.primaryBtn}
-      >
-        {busy || round.nextRequested ? '…' : 'التالي'}
-      </Button>
-    </>
+      {!winner && <>
+        <h3 className="result-next">{tied ? 'قائدا الجولة الفاصلة' : 'قائدا الجولة القادمة'}</h3>
+        {captains ? <div className="result-columns">
+          {teams.map(team => <div className="result-name" data-side={team} key={team}>
+            <svg viewBox="0 0 20 18" width="18" fill="currentColor" aria-label={teamDisplay(team, room)}>
+              <path d="M1 3L6 7 10 1 14 7 19 3 17 13H3ZM3 15H17V17H3Z"/>
+            </svg>
+            <bdi>{room.players[captains[team]].name}</bdi>
+          </div>)}
+        </div> : <p role="status">بانتظار اكتمال الفريقين</p>}
+      </>}
+      <div className="arena-foot">
+        {host ? <button className="arena-action" onClick={handleContinue} disabled={busy || (!winner && !captains)}>
+          {busy ? 'بانتظار المتابعة…' : winner ? 'النتيجة النهائية' : tied ? 'ابدأ الجولة الفاصلة' : 'ابدأ الجولة التالية'}
+        </button> : <p className="arena-hint" role="status">بانتظار المضيف</p>}
+      </div>
+    </div>
   )
 }

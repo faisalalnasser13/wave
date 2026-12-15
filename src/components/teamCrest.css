@@ -1,0 +1,63 @@
+.team-badge, .winner-identity {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  vertical-align: middle;
+}
+button:has(> .team-badge) { padding-inline: 4px }
+.crest { flex: none; width: 28px; height: 28px; overflow: visible }
+.arena .winner-identity .crest { width: 54px; height: 54px }
+.winner-identity { gap: 12px }
+@media (max-width: 360px) {
+  .team-badge { font-size: 16px; gap: 3px }
+  .team-badge .crest { width: 22px; height: 22px }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .crest .bolt-core { animation: bolt-strike 4.6s ease-out infinite }
+  .crest .bolt-sparks { animation: bolt-scatter 4.6s ease-out infinite; transform-origin: center }
+  .crest .flame-body { animation: flame-sway 1.8s ease-in-out infinite; transform-origin: 24px 45px }
+  .crest .flame-heart { animation: flame-pulse 1.1s ease-in-out infinite alternate; transform-origin: 24px 45px }
+  .crest .wave-roll { animation: crest-roll 3s ease-in-out infinite; transform-origin: 22px 34px }
+  .crest .wave-foam { animation: crest-foam 3s ease-in-out infinite }
+  .crest .volcano-sparks { animation: volcano-erupt 3.8s ease-out infinite; transform-origin: 24px 16px }
+  .crest .volcano-lava { animation: lava-flow 3.8s ease-in-out infinite; transform-origin: 24px 15px }
+  .crest .snow-spin { animation: snow-drift 6s ease-in-out infinite; transform-origin: center }
+  .crest .sun-rays { animation: solar-turn 16s linear infinite; transform-origin: center }
+  .crest .sun-glow { animation: solar-pulse 2s ease-in-out infinite alternate; transform-origin: center }
+  @keyframes bolt-strike {
+    0%, 82%, 100% { transform: none }
+    86% { transform: translate(2px,-3px); fill: #dffaff }
+    90% { transform: translate(-1px,1px) }
+  }
+  @keyframes bolt-scatter {
+    0%, 82% { opacity: 0; transform: scale(.7) }
+    88% { opacity: 1 }
+    98%, 100% { opacity: 0; transform: scale(1.18) }
+  }
+  @keyframes flame-sway {
+    0%, 100% { transform: scaleY(.96) skewX(-3deg) }
+    40% { transform: scaleY(1.03) skewX(3deg) }
+    70% { transform: scaleY(.93) skewX(-1deg) }
+  }
+  @keyframes flame-pulse { to { transform: scale(.93,1.22) } }
+  @keyframes crest-roll {
+    0%,100% { transform: rotate(-4deg) }
+    55% { transform: translate(1px,1px) rotate(5deg) }
+  }
+  @keyframes crest-foam { 50% { transform: translate(-3px,-2px) } }
+  @keyframes volcano-erupt {
+    0%, 55% { transform: translateY(3px) scale(.35); opacity: 0 }
+    65% { opacity: 1 }
+    76% { transform: scale(1.1); opacity: 1 }
+    95%, 100% { transform: translateY(3px) scale(1.28); opacity: 0 }
+  }
+  @keyframes lava-flow { 60% { transform: scaleY(1.3); fill: #fff2ab } }
+  @keyframes snow-drift {
+    0% { transform: rotate(0) }
+    50% { transform: translateY(-2px) rotate(30deg) }
+    100% { transform: rotate(60deg) }
+  }
+  @keyframes solar-turn { to { transform: rotate(360deg) } }
+  @keyframes solar-pulse { to { transform: scale(1.12); fill: #ffeb8c } }
+}

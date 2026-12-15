@@ -1,13 +1,11 @@
 import { useCallback, useMemo, useRef, useState } from 'react'
-import { DEFAULT_THEME } from '../categoryThemes'
-import { DUEL_DECIDER_SCORING_HINT, DUEL_SCORING_HINT } from '../lightningRound'
+import { WaveClue } from './Arena'
 import { liveAverageMarker, usesAverageGuessing } from '../lib/guessAverage'
 import { buildGuesserDialMarkers } from '../lib/teamColors'
-import { ClueDisplay } from './CluePhase'
 import SpectrumDial from './SpectrumDial'
-import { Button } from './ui'
 import {
   lightningEligibleGuessers,
+  isRoundGuesser,
   lightningTeamLocked,
   setDial,
   submitLightningGuess,
@@ -21,8 +19,6 @@ export default function LightningGuessingPhase({
   players,
   userId,
   onError,
-  theme = DEFAULT_THEME,
-  isDecider = false,
 }) {
   const [busy, setBusy] = useState(false)
 
@@ -33,31 +29,35 @@ export default function LightningGuessingPhase({
   const teamLocked = myTeam ? lightningTeamLocked(round, myTeam) : true
   const teamSubs = myTeam ? round.teamGuessSubmissions?.[myTeam] ?? {} : {}
   const hasSubmitted = teamSubs[userId] != null
-  const canSubmit = myTeam && !isCaptain && !teamLocked && !hasSubmitted
+  const eligibleNow = isRoundGuesser(round, userId, myTeam)
+  const canSubmit = eligibleNow && !teamLocked && !hasSubmitted
 
-  const eligible = useMemo(
-    () => lightningEligibleGuessers(players, round),
-    [players, round],
-  )
+  // Scope both the pins and the averages before building the dial and its legend.
+  const visibleGuessers = useMemo(() => {
+    const eligible = lightningEligibleGuessers(players, round).filter(p =>
+      !round.teamGuesses?.[p.team]?.missedClue && !round.teamGuesses?.[p.team]?.noGuess)
+    return isCaptain ? eligible : eligible.filter(p => p.team === myTeam)
+  }, [players, round, isCaptain, myTeam])
 
   const allTeamSubs = round.teamGuessSubmissions ?? {}
 
   const markers = useMemo(
     () =>
-      buildGuesserDialMarkers(eligible, {
+      buildGuesserDialMarkers(visibleGuessers, {
+        roster: round.guessers,
         valueFor: (p) => {
           const teamSub = allTeamSubs[p.team]?.[p.id]
           return teamSub != null ? teamSub : round.dials?.[p.id] ?? 50
         },
         canDragFor: (p) => p.id === userId && canSubmit,
-      }),
-    [eligible, allTeamSubs, round.dials, userId, canSubmit],
+      }).map(marker => ({ ...marker, confirmed: allTeamSubs[marker.team]?.[marker.id] != null })),
+    [visibleGuessers, allTeamSubs, round.dials, round.guessers, userId, canSubmit],
   )
 
   const averageMarkers = useMemo(() => {
     return ['a', 'b']
       .map((team) => {
-        const teamEligible = eligible.filter((p) => p.team === team)
+        const teamEligible = visibleGuessers.filter((p) => p.team === team)
         if (!usesAverageGuessing(teamEligible.length)) return null
         const subs = round.teamGuessSubmissions?.[team] ?? {}
         const avg = liveAverageMarker(subs)
@@ -65,7 +65,7 @@ export default function LightningGuessingPhase({
         return { id: `avg-${team}`, value: avg.value, team }
       })
       .filter(Boolean)
-  }, [eligible, round.teamGuessSubmissions])
+  }, [visibleGuessers, round.teamGuessSubmissions])
 
   const lastSentRef = useRef(null)
 
@@ -90,13 +90,20 @@ export default function LightningGuessingPhase({
     }
   }
 
+  const name = players.find(p => p.id === round.captains?.[myTeam])?.name ?? 'القائد'
+  const missed = round.teamGuesses?.[myTeam]?.missedClue
+  const hint = missed ? 'انتهى وقت التلميح، بانتظار الفريق الآخر'
+    : isCaptain ? 'تشاهد مؤشرات الفريقين'
+    : !eligibleNow ? 'تشاهد فريقك الآن · ستشارك في الجولة التالية'
+    : teamLocked ? 'تم تأكيد تخمين فريقك'
+    : hasSubmitted ? 'تم تأكيد تخمينك، بانتظار زملائك'
+    : 'اسحب مؤشرك ثم أكّد تخمينك'
   return (
-    <>
-      {myTeam && (
-        <ClueDisplay clue={myClue} visible={Boolean(myClue?.trim())} theme={theme} />
-      )}
-
-      <section className={`flex flex-col gap-3 rounded-xl border p-4 ${theme.card}`}>
+    <div className="arena-play">
+      <WaveClue team={myTeam} label={isCaptain ? 'تلميحك' : 'تلميح ' + name}>
+        <h2>{myClue || 'بلا تلميح'}</h2>
+      </WaveClue>
+      <section className="arena-track">
         <SpectrumDial
           left={spectrum.left}
           right={spectrum.right}
@@ -107,16 +114,11 @@ export default function LightningGuessingPhase({
           selfId={userId}
           onDialChange={handleDialChange}
         />
-        <p className={`text-center text-sm ${theme.pageSubtitle ?? 'text-neutral-500'}`}>
-          {isDecider ? DUEL_DECIDER_SCORING_HINT : DUEL_SCORING_HINT}
-        </p>
       </section>
-
-      {canSubmit && (
-        <Button onClick={handleSubmit} disabled={busy} className={theme.primaryBtn}>
-          تأكيد
-        </Button>
-      )}
-    </>
+      <p className="arena-hint" role="status">{hint}</p>
+      {canSubmit && <div className="arena-foot">
+        <button className="arena-action" onClick={handleSubmit} disabled={busy}>تأكيد التخمين</button>
+      </div>}
+    </div>
   )
 }

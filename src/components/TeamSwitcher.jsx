@@ -1,5 +1,6 @@
+import { TeamBadge } from './TeamCrest'
 import { useState } from 'react'
-import { setPlayerTeam, teamDisplay } from '../lib/game'
+import { setPlayerTeam } from '../lib/game'
 import { getTeamColors } from '../lib/teamColors'
 import { Button } from './ui'
 
@@ -26,14 +27,14 @@ export default function TeamSwitcher({ code, userId, team, room, compact = false
           className={`!min-h-11 ${team === 'a' ? getTeamColors('a').pickRing : ''}`}
           onClick={() => pickTeam('a')}
         >
-          {teamDisplay('a', room)}
+          <TeamBadge room={room} team="a" />
         </Button>
         <Button
           variant={team === 'b' ? 'teamB' : 'secondary'}
           className={`!min-h-11 ${team === 'b' ? getTeamColors('b').pickRing : ''}`}
           onClick={() => pickTeam('b')}
         >
-          {teamDisplay('b', room)}
+          <TeamBadge room={room} team="b" />
         </Button>
       </div>
       {error && <p className="text-center text-xs text-red-600">{error}</p>}

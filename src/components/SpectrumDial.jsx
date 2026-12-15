@@ -1,19 +1,13 @@
-import { motion, useMotionValue, useTransform } from 'framer-motion'
+import { useMotionValue, useTransform } from 'framer-motion'
 import { memo, useCallback, useEffect, useRef } from 'react'
-import { AVERAGE_MARKER_LABEL, averageMarkerColorForTeam } from '../lib/guessAverage'
-import { getGuesserMarkerColor } from '../lib/teamColors'
+import { AVERAGE_MARKER_LABEL } from '../lib/guessAverage'
+import SpectrumPin from './SpectrumPin'
+import { getTeamAverageColor } from '../lib/teamColors'
 import { clampSpectrumValue } from '../lib/spectrumValue'
 import { bandStyles } from '../lib/scoring'
 import { ScoreLegend, SpectrumAxis, TargetBands } from './spectrumShared'
 
 const SYNC_MS = 35
-
-/** Shared hairpin marker proportions — dial + reveal */
-const MARKER_WIDTH = 'w-[6px]'
-const MARKER_TOP = 'top-3'
-const CAP_CLASS = 'h-2 w-2 border'
-const STEM_TOP = 'top-1.5'
-const STEM_WIDTH = 'w-0.5'
 
 function pointerToValue(clientX, trackEl) {
   const rect = trackEl.getBoundingClientRect()
@@ -21,116 +15,25 @@ function pointerToValue(clientX, trackEl) {
   return clampSpectrumValue((fromRight / rect.width) * 100)
 }
 
-function HairpinStem({ pin, border }) {
-  return (
-    <div className="relative h-full w-full">
-      <div
-        className={`absolute left-1/2 top-0 -translate-x-1/2 rounded-t-full border-b-0 ${CAP_CLASS} ${border}`}
-      />
-      <div
-        className={`absolute bottom-0 left-1/2 ${STEM_TOP} ${STEM_WIDTH} -translate-x-1/2 rounded-full ${pin}`}
-      />
-    </div>
-  )
-}
-
-function DragHairpin({ motionValue, color }) {
-  const pin = color?.pin ?? 'bg-violet-600'
-  const border = color?.border ?? 'border-violet-600'
-  const right = useTransform(motionValue, (v) => `${v}%`)
-  return (
-    <motion.div
-      className={`absolute bottom-0 ${MARKER_TOP} ${MARKER_WIDTH} translate-x-1/2 will-change-[right]`}
-      style={{ right }}
-    >
-      <HairpinStem pin={pin} border={border} />
-    </motion.div>
-  )
-}
-
-/** Team average pin — same thickness as player pins, label above. */
-export function AverageHairpinMarker({ value, team = null, color: colorProp, animate = false }) {
-  const color = colorProp ?? averageMarkerColorForTeam(team)
-  const body = (
-    <>
-      <span
-        className={`absolute bottom-full left-1/2 z-10 mb-0.5 -translate-x-1/2 whitespace-nowrap text-[10px] font-bold leading-none ${color.text}`}
-      >
-        {AVERAGE_MARKER_LABEL}
-      </span>
-      <HairpinStem pin={color.pin} border={color.border} />
-    </>
-  )
-
-  if (animate) {
-    return (
-      <motion.div
-        className={`absolute bottom-0 top-0 ${MARKER_WIDTH} translate-x-1/2`}
-        initial={false}
-        animate={{ right: `${value}%` }}
-        transition={{ type: 'spring', stiffness: 480, damping: 34, mass: 0.55 }}
-      >
-        <div className={`absolute bottom-0 ${MARKER_TOP} w-full`}>{body}</div>
-      </motion.div>
-    )
+// Reserve space for coincident pins without moving the drag surface mid-gesture.
+function DialLane({ team, markers, averageMarkers, selfId, dragRight }) {
+  const players = markers.filter(m => m.team === team)
+  const mean = players.length > 1 && averageMarkers.find(m => m.team === team)
+  const levels = []
+  function riseFor(value) {
+    let level = levels.findIndex(row => row.every(v => Math.abs(v - value) >= 5))
+    if (level < 0) level = levels.push([]) - 1
+    levels[level].push(value)
+    return 14 + level * 12
   }
-
-  return (
-    <div
-      className={`absolute bottom-0 top-0 ${MARKER_WIDTH} translate-x-1/2`}
-      style={{ right: `${value}%` }}
-    >
-      <div className={`absolute bottom-0 ${MARKER_TOP} w-full`}>{body}</div>
-    </div>
-  )
+  const height = players.length ? 20 + (players.length > 1 ? players.length * 12 : 0) : 10
+  return <div className="pin-lane" data-side={team} style={{height}}>
+    {players.map(m => <SpectrumPin key={m.id} marker={m} rise={riseFor(m.value)}
+      selected={m.id === selfId} right={m.canDrag ? dragRight : undefined}/>)}
+    {mean && <SpectrumPin marker={mean} rise={riseFor(mean.value)} mean/>}
+  </div>
 }
 
-/** Used on reveal screen — optional spring for one-shot placement. */
-export function HairpinMarker({ value, color, animate = false }) {
-  const pin = color?.pin ?? 'bg-violet-600'
-  const border = color?.border ?? 'border-violet-600'
-
-  if (animate) {
-    return (
-      <motion.div
-        className={`absolute bottom-0 ${MARKER_TOP} ${MARKER_WIDTH} translate-x-1/2`}
-        initial={false}
-        animate={{ right: `${value}%` }}
-        transition={{ type: 'spring', stiffness: 480, damping: 34, mass: 0.55 }}
-      >
-        <HairpinStem pin={pin} border={border} />
-      </motion.div>
-    )
-  }
-
-  return (
-    <div
-      className={`absolute bottom-0 ${MARKER_TOP} ${MARKER_WIDTH} translate-x-1/2`}
-      style={{ right: `${value}%` }}
-    >
-      <HairpinStem pin={pin} border={border} />
-    </div>
-  )
-}
-
-/** Remote markers during guessing: short CSS slide — no spring. */
-const RemoteHairpin = memo(function RemoteHairpin({ value, color }) {
-  const pin = color?.pin ?? 'bg-violet-600'
-  const border = color?.border ?? 'border-violet-600'
-  return (
-    <div
-      className={`absolute bottom-0 ${MARKER_TOP} ${MARKER_WIDTH} translate-x-1/2 will-change-[right]`}
-      style={{ right: `${value}%`, transition: 'right 70ms linear' }}
-    >
-      <HairpinStem pin={pin} border={border} />
-    </div>
-  )
-})
-
-/**
- * Multi-player spectrum with hairpin markers.
- * markers: [{ id, name, value, canDrag, team?, color? }]
- */
 function SpectrumDial({
   left,
   right,
@@ -221,55 +124,38 @@ function SpectrumDial({
     applyPointer(e.clientX, true)
   }
 
-  function markerColor(m) {
-    if (m.color) return m.color
-    if (m.team === 'a' || m.team === 'b') return getGuesserMarkerColor(m.team, m.guesserIndex ?? 0)
-    return getGuesserMarkerColor('a', 0)
-  }
+  const dragRight = useTransform(dragX, value => value + '%')
+  const laneProps = { markers, averageMarkers, selfId, dragRight }
 
   return (
     <SpectrumAxis left={left} right={right}>
       <div
         ref={trackRef}
-        className={`relative h-16 ${canDrag ? 'cursor-grab touch-none active:cursor-grabbing' : ''}`}
+        className={`dial-strip ${canDrag ? 'cursor-grab touch-none active:cursor-grabbing' : ''}`}
         onPointerDown={handlePointerDown}
         onPointerMove={handlePointerMove}
         onPointerUp={handlePointerUp}
         onPointerCancel={handlePointerUp}
       >
-        <div className="absolute inset-x-0 bottom-0 top-4 overflow-hidden rounded-full bg-white shadow-inner ring-1 ring-inset ring-neutral-200">
-          <TargetBands bands={bands} />
-        </div>
-
-        <div className="pointer-events-none absolute inset-x-0 bottom-0 top-0">
-          {markers.map((m) =>
-            m.id === selfId && canDrag ? (
-              <DragHairpin key={m.id} motionValue={dragX} color={markerColor(m)} />
-            ) : (
-              <RemoteHairpin key={m.id} value={m.value} color={markerColor(m)} />
-            ),
-          )}
-          {averageMarkers.map((m) => (
-            <AverageHairpinMarker key={m.id} value={m.value} team={m.team} />
-          ))}
-        </div>
+        <DialLane team="a" {...laneProps}/>
+        <div className="pin-bands"><TargetBands bands={bands}/></div>
+        <DialLane team="b" {...laneProps}/>
       </div>
 
       {(markers.length > 0 || averageMarkers.length > 0) && (
         <div className="flex flex-wrap justify-center gap-x-4 gap-y-1">
           {markers.map((m) => {
-            const c = markerColor(m)
             return (
-              <span key={m.id} className={`text-sm font-semibold ${c.text}`}>
+              <span key={m.id} className="text-sm font-semibold" style={{color:m.color}}>
                 {m.name}
                 {m.id === selfId ? ' (أنت)' : ''}
+                {m.confirmed && <b className="ready" aria-label="تم التأكيد"> ✓</b>}
               </span>
             )
           })}
           {averageMarkers.map((m) => {
-            const c = averageMarkerColorForTeam(m.team)
             return (
-              <span key={m.id} className={`text-sm font-semibold ${c.text}`}>
+              <span key={m.id} className="text-sm font-semibold" style={{color:getTeamAverageColor(m.team)}}>
                 {AVERAGE_MARKER_LABEL}
               </span>
             )

@@ -5,6 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
+    "test": "firebase emulators:exec --only database --project demo-wave --config test/firebase.json \"node test/battle.mjs\"",
     "prebuild": "node scripts/write-version.mjs",
     "build": "vite build",
     "preview": "vite preview",
@@ -13,6 +14,7 @@
   "dependencies": {
     "firebase": "^11.6.0",
     "framer-motion": "^12.40.0",
+    "qrcode-generator": "2.0.4",
     "react": "^19.1.0",
     "react-dom": "^19.1.0",
     "react-router-dom": "^7.16.0"

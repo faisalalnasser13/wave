@@ -1,14 +1,13 @@
+import LobbyBoard from '../components/LobbyBoard'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { APP_NAME } from '../appName'
-import TimerSettings from '../components/TimerSettings'
 import VersionNotice from '../components/VersionNotice'
 import { Button, PageShell, TextInput } from '../components/ui'
 import { useAuth } from '../hooks/useAuth'
 import { useRoomPresence } from '../hooks/useRoomPresence'
 import { useVersionCheck } from '../hooks/useVersionCheck'
 import {
-  ensureTeamNames,
   getRoomTimers,
   getTargetScore,
   joinGame,
@@ -17,20 +16,9 @@ import {
   setPlayerTeam,
   startGame,
   subscribeToRoom,
-  teamDisplay,
 } from '../lib/game'
 import { isValidRoomCode, normalizeRoomCode } from '../lib/roomCode'
-import {
-  getTeamColors,
-  playerNameClasses,
-  playerRowClasses,
-  playerTeamLabelClasses,
-} from '../lib/teamColors'
 import { getSavedPlayerName, rememberPlayerName } from '../lib/playerName'
-
-function teamLabel(team, room) {
-  return team ? teamDisplay(team, room) : 'بدون فريق'
-}
 
 export default function Lobby() {
   const { code: rawCode } = useParams()
@@ -42,8 +30,8 @@ export default function Lobby() {
   const [roomLoaded, setRoomLoaded] = useState(false)
   const [error, setError] = useState(null)
   const [busy, setBusy] = useState(false)
+  const autoJoin = useRef(null)
   const [joining, setJoining] = useState(false)
-  const namesEnsuredRef = useRef(false)
 
   useEffect(() => {
     if (!isValidRoomCode(code)) {
@@ -75,9 +63,7 @@ export default function Lobby() {
   const teamACount = players.filter((p) => p.team === 'a').length
   const teamBCount = players.filter((p) => p.team === 'b').length
   const canStart = teamACount >= 1 && teamBCount >= 1
-  const inLobby = room?.status === 'lobby'
-  const inGame = room?.status === 'playing'
-  const canPickTeam = inLobby || inGame
+  const inGame = room?.status === 'playing' || room?.status === 'finished'
   const timers = getRoomTimers(room)
   const targetScore = getTargetScore(room)
   const versionState = useVersionCheck(room)
@@ -89,10 +75,13 @@ export default function Lobby() {
   }, [inGame, me?.team, code, navigate])
 
   useEffect(() => {
-    if (!authReady || !user?.uid || !room || me || joining) return
+    if (!authReady || !user?.uid || !room || me || joining || room.status === 'finished') return
+    const key = code + ':' + user.uid
+    if (autoJoin.current === key) return
 
     const savedName = getSavedPlayerName()
     if (!savedName) return
+    autoJoin.current = key
 
     setJoining(true)
     joinGame(code, user.uid, savedName)
@@ -116,35 +105,16 @@ export default function Lobby() {
     }
   }
 
-  useEffect(() => {
-    if (!room || !isHost || !inLobby) return
-    if (namesEnsuredRef.current || room.teamNames?.a) {
-      namesEnsuredRef.current = true
-      return
-    }
-    ensureTeamNames(code, user.uid, room)
-      .then(() => {
-        namesEnsuredRef.current = true
-      })
-      .catch(() => {})
-  }, [room, isHost, inLobby, code, user.uid])
-
   async function pickTeam(team) {
+    if (busy || team === me?.team) return
+    setBusy(true)
     setError(null)
-    setRoom((prev) => {
-      if (!prev?.players?.[user.uid]) return prev
-      return {
-        ...prev,
-        players: {
-          ...prev.players,
-          [user.uid]: { ...prev.players[user.uid], team },
-        },
-      }
-    })
     try {
       await setPlayerTeam(code, user.uid, team)
     } catch (err) {
       setError(err.message)
+    } finally {
+      setBusy(false)
     }
   }
 
@@ -212,6 +182,13 @@ export default function Lobby() {
     )
   }
 
+  if (room.status === 'finished' && !me?.team) {
+    return <PageShell title={APP_NAME} subtitle={'رمز الغرفة: ' + code}>
+      <p role="status">انتهت اللعبة · بانتظار المضيف لبدء لعبة جديدة</p>
+      <Button variant="secondary" onClick={() => navigate('/')}>العودة للرئيسية</Button>
+    </PageShell>
+  }
+
   if (!me) {
     return (
       <PageShell title={APP_NAME} subtitle={`رمز الغرفة: ${code}`}>
@@ -242,105 +219,21 @@ export default function Lobby() {
   }
 
   return (
-    <PageShell title={APP_NAME} subtitle={`رمز الغرفة: ${code}`}>
+    <LobbyBoard
+      code={code}
+      room={room}
+      me={me}
+      players={players}
+      timers={timers}
+      targetScore={targetScore}
+      busy={busy}
+      error={error}
+      onPick={pickTeam}
+      onShuffle={handleRandomizeTeams}
+      onSettings={handleSettingsChange}
+      onStart={handleStart}
+    >
       <VersionNotice versionState={versionState} />
-
-      {inGame && !me.team && (
-        <p className="rounded-xl bg-violet-50 px-4 py-3 text-center font-medium text-violet-800">
-          اللعبة جارية — اختر فريقك للانضمام فوراً
-        </p>
-      )}
-
-      {inGame && me.team && (
-        <p className="rounded-xl bg-neutral-50 px-4 py-3 text-center text-sm text-neutral-600">
-          اللعبة جارية — يمكنك تغيير فريقك في أي وقت
-        </p>
-      )}
-
-      {inLobby && (
-        <TimerSettings
-          timers={timers}
-          targetScore={targetScore}
-          readOnly={!isHost}
-          onChange={handleSettingsChange}
-        />
-      )}
-
-      <section className="flex flex-col gap-3">
-        <h2 className="text-lg font-semibold text-neutral-800">اللاعبون ({players.length})</h2>
-        <ul className="flex flex-col gap-2">
-          {players.map((player) => (
-            <li
-              key={player.id}
-              className={`flex min-h-14 items-center justify-between px-4 py-3 ${playerRowClasses(player.team)}`}
-            >
-              <span className={player.team ? playerNameClasses(player.team) : 'font-medium'}>
-                {player.name}
-                {player.isHost && (
-                  <span className="mr-2 text-sm text-violet-600">(المضيف)</span>
-                )}
-              </span>
-              <span className={playerTeamLabelClasses(player.team)}>
-                {teamLabel(player.team, room)}
-              </span>
-            </li>
-          ))}
-        </ul>
-      </section>
-
-      {canPickTeam && (
-        <section className="flex flex-col gap-3">
-          <h2 className="text-lg font-semibold text-neutral-800">اختر فريقك</h2>
-          <div className="grid grid-cols-2 gap-3">
-            <Button
-              variant={me.team === 'a' ? 'teamA' : 'secondary'}
-              className={me.team === 'a' ? getTeamColors('a').pickRing : ''}
-              onClick={() => pickTeam('a')}
-              disabled={busy}
-            >
-              {teamDisplay('a', room)}
-            </Button>
-            <Button
-              variant={me.team === 'b' ? 'teamB' : 'secondary'}
-              className={me.team === 'b' ? getTeamColors('b').pickRing : ''}
-              onClick={() => pickTeam('b')}
-              disabled={busy}
-            >
-              {teamDisplay('b', room)}
-            </Button>
-          </div>
-          {inGame && (
-            <p className="text-center text-sm text-neutral-500">
-              ستدخل الجولة الحالية حسب المرحلة (تلميح، تخمين، أو رهان)
-            </p>
-          )}
-        </section>
-      )}
-
-      {inLobby && isHost && (
-        <section className="flex flex-col gap-2">
-          <Button
-            variant="secondary"
-            onClick={handleRandomizeTeams}
-            disabled={busy || players.length < 2}
-          >
-            توزيع عشوائي للفرق
-          </Button>
-          <Button onClick={handleStart} disabled={busy || !canStart}>
-            ابدأ اللعبة
-          </Button>
-          {!canStart && (
-            <p className="text-center text-sm text-neutral-500">
-              يحتاج كل فريق لاعباً واحداً على الأقل
-            </p>
-          )}
-        </section>
-      )}
-
-      {error && (
-        <p className="rounded-xl bg-red-50 px-4 py-3 text-center text-red-700">{error}</p>
-      )}
-    </PageShell>
+    </LobbyBoard>
   )
 }
-

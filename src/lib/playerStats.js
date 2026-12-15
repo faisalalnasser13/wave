@@ -1,4 +1,3 @@
-import { isLightningRound } from '../lightningRound'
 import { scoreBand } from './scoring'
 
 function addDelta(deltas, playerId, field, amount) {
@@ -21,49 +20,26 @@ function recordMarkerSubmissions(deltas, submissions, target) {
 function computeMarkerDeltas(round, target) {
   const deltas = {}
 
-  if (isLightningRound(round)) {
-    for (const team of ['a', 'b']) {
-      const subs = round.teamGuessSubmissions?.[team]
-      if (subs && Object.keys(subs).length > 0) {
-        recordMarkerSubmissions(deltas, subs, target)
-        continue
-      }
-      const locked = round.teamGuesses?.[team]
-      if (locked?.guesserId != null && locked.value != null) {
-        addDelta(deltas, locked.guesserId, 'markerPoints', scoreBand(locked.value, target))
-      }
+  for (const team of ['a', 'b']) {
+    const subs = round.teamGuessSubmissions?.[team]
+    if (subs && Object.keys(subs).length > 0) {
+      recordMarkerSubmissions(deltas, subs, target)
+      continue
     }
-    return deltas
+    const locked = round.teamGuesses?.[team]
+    if (locked?.guesserId != null && locked.value != null) {
+      addDelta(deltas, locked.guesserId, 'markerPoints', scoreBand(locked.value, target))
+    }
   }
-
-  const subs = round.guessSubmissions
-  if (subs && Object.keys(subs).length > 0) {
-    recordMarkerSubmissions(deltas, subs, target)
-    return deltas
-  }
-
-  if (round.guesserId != null && round.guess != null) {
-    addDelta(deltas, round.guesserId, 'markerPoints', scoreBand(round.guess, target))
-  }
-
   return deltas
 }
 
 function computeHintDeltas(round) {
   const deltas = {}
 
-  if (isLightningRound(round)) {
-    const pts = round.lightningPoints ?? { a: 0, b: 0 }
-    if (round.captains?.a) addDelta(deltas, round.captains.a, 'hintPoints', pts.a)
-    if (round.captains?.b) addDelta(deltas, round.captains.b, 'hintPoints', pts.b)
-    return deltas
-  }
-
-  const band = round.bandPoints ?? round.lastPoints ?? 0
-  if (round.captainId) {
-    addDelta(deltas, round.captainId, 'hintPoints', band)
-  }
-
+  const pts = round.lightningPoints ?? { a: 0, b: 0 }
+  if (round.captains?.a) addDelta(deltas, round.captains.a, 'hintPoints', pts.a)
+  if (round.captains?.b) addDelta(deltas, round.captains.b, 'hintPoints', pts.b)
   return deltas
 }
 
@@ -79,24 +55,6 @@ export function computeRevealStatDeltas(round) {
     merged[playerId].markerPoints += delta.markerPoints
   }
   return merged
-}
-
-/** Firebase paths to merge after a reveal. */
-export function collectRevealStatsUpdate(room, round) {
-  const deltas = computeRevealStatDeltas(round)
-  const updates = {}
-
-  for (const [playerId, delta] of Object.entries(deltas)) {
-    const prev = room.playerStats?.[playerId] ?? {}
-    if (delta.hintPoints > 0) {
-      updates[`playerStats/${playerId}/hintPoints`] = (prev.hintPoints ?? 0) + delta.hintPoints
-    }
-    if (delta.markerPoints > 0) {
-      updates[`playerStats/${playerId}/markerPoints`] = (prev.markerPoints ?? 0) + delta.markerPoints
-    }
-  }
-
-  return updates
 }
 
 /** Rows for the end-game stats table, highest total first. */

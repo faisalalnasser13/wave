@@ -11,10 +11,6 @@ export const TARGET = {
 /** Segment point values left → right (mirrored around center red). */
 export const TARGET_SEGMENT_POINTS = [1, 2, 3, 4, 3, 2, 1]
 
-export const SCORING = {
-  oppositeBetPoints: 1,
-}
-
 export const DEFAULT_TARGET_SCORE = 10
 
 export function normalizeTargetScore(n) {
@@ -27,24 +23,8 @@ export function getWinner(scores, targetScore = DEFAULT_TARGET_SCORE) {
   const goal = normalizeTargetScore(targetScore)
   const a = scores?.a ?? 0
   const b = scores?.b ?? 0
-  if (a >= goal && b < goal) return 'a'
-  if (b >= goal && a < goal) return 'b'
-  return null
-}
-
-/** Both teams cross the win threshold on the same scoring event. */
-export function bothCrossedTargetSimultaneously(scoresBefore, scoresAfter, targetScore) {
-  const goal = normalizeTargetScore(targetScore)
-  const beforeA = scoresBefore?.a ?? 0
-  const beforeB = scoresBefore?.b ?? 0
-  const afterA = scoresAfter?.a ?? 0
-  const afterB = scoresAfter?.b ?? 0
-  return (
-    beforeA < goal &&
-    afterA >= goal &&
-    beforeB < goal &&
-    afterB >= goal
-  )
+  if (Math.max(a, b) < goal || a === b) return null
+  return a > b ? 'a' : 'b'
 }
 
 function segmentWidth() {
@@ -89,17 +69,3 @@ export function scoreBand(guess, targetCenter) {
   if (distance <= maxDistanceForPoints(1)) return 1
   return 0
 }
-
-/** Which side of the guess the target lies on (0=left word, 100=right word). */
-export function actualTargetDirection(guess, targetCenter) {
-  if (targetCenter == null || guess == null) return null
-  if (targetCenter < guess) return 'left'
-  if (targetCenter > guess) return 'right'
-  return 'center'
-}
-
-export function isBetCorrect(betDirection, guess, targetCenter) {
-  const actual = actualTargetDirection(guess, targetCenter)
-  return actual != null && actual !== 'center' && betDirection === actual
-}
-

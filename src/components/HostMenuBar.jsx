@@ -33,9 +33,10 @@ export default function HostMenuBar({
   }
 
   return (
-    <nav className="relative rounded-xl border border-violet-200 bg-violet-50">
+    <nav className="arena-menu relative rounded-xl border border-violet-200 bg-violet-50">
       <button
         type="button"
+        aria-label="قائمة المضيف"
         className="flex min-h-12 w-full items-center justify-between px-4 text-base font-semibold text-violet-900"
         onClick={() => {
           setOpen((v) => !v)

@@ -1,159 +1,97 @@
-import { motion } from 'framer-motion'
-import { averageMarkerColorForTeam } from '../lib/guessAverage'
-import { assignGuesserMarkerColors, getGuesserMarkerColor } from '../lib/teamColors'
+import { useLayoutEffect, useRef, useState } from 'react'
 import { bandStyles } from '../lib/scoring'
-import { AverageHairpinMarker, HairpinMarker } from './SpectrumDial'
-import { ScoreLegend, SpectrumAxis, TargetBands } from './spectrumShared'
+import { TargetBands } from './spectrumShared'
 
-export function GuessMarker({ value, guesserId, color, team, animate = false }) {
-  const pinColor =
-    color ??
-    (team === 'a' || team === 'b' ? getGuesserMarkerColor(team, 0) : getGuesserMarkerColor('a', 0))
-  return <HairpinMarker value={value} color={pinColor} animate={animate} />
+import SpectrumPin from './SpectrumPin'
+
+// Keep the actual pin positions fixed. Place isolated names directly over their
+// heads and stagger crowded labels beside the stems, starting at the strip.
+export function layoutPins(markers, widths, width, mean) {
+  const positions = markers.map(m => (100 - m.value) * width / 100)
+  const meanX = mean ? (100 - mean.value) * width / 100 : null
+  const boxes = []
+  let height = 0
+  let meanRise = 24
+  const pins = positions.map((x, i) => {
+    const w = Math.min(widths[i] || 54, width)
+    const clamp = left => Math.max(0, Math.min(width - w, left))
+    const center = clamp(x - w / 2)
+    const near = positions.filter(other => Math.abs(x - other) < 30)
+    if (mean && Math.abs(x - meanX) < 10) near.push(meanX)
+    const choices = [Math.min(...near) - w - 7, Math.max(...near) + 7]
+    if (i % 2) choices.reverse()
+    const options = choices.filter(left => left >= 0 && left + w <= width &&
+      positions.every(p => p < left || p > left + w))
+    if (near.length === 1 || !options.length) options.unshift(center)
+    let rise = 14
+    let left
+    while (left == null) {
+      left = options.find(l => !boxes.some(b =>
+        Math.abs(b.label - (rise + (l === center ? 20 : 0))) < 44 && l < b.end && l + w > b.start))
+      if (left == null || boxes.some(b => Math.abs(b.x - x) < 10 && Math.abs(b.rise - rise) < 11)) {
+        left = undefined
+        rise += 22
+      }
+    }
+    const offset = left === center ? 20 : 0
+    boxes.push({ start:left, end:left+w, x, rise, label:rise+offset })
+    height = Math.max(height, rise + offset + 22)
+    if (mean && Math.abs(x - meanX) < 11) meanRise = Math.max(meanRise, rise + 13)
+    return { left, rise, offset }
+  })
+  return { pins, height: Math.max(height, mean ? meanRise + 9 : 0), meanRise }
 }
 
-/** White bar with locked guess(es); optional animated target reveal. */
-export default function SpectrumRevealBar({
-  left,
-  right,
-  guess,
-  guesserId,
-  submissionMarkers = [],
-  averageMarkers = [],
-  activeTeam = null,
-  markers,
-  targetCenter,
-  showTarget = false,
-  animateTarget = false,
-  guessAverageUsed = false,
-  players = [],
-}) {
-  const bands = showTarget && targetCenter != null ? bandStyles(targetCenter) : []
-
-  const fallbackSinglePin =
-    !guessAverageUsed && guess != null && guesserId
-      ? assignGuesserMarkerColors([
-          {
-            value: guess,
-            guesserId,
-            name: players.find((p) => p.id === guesserId)?.name ?? '—',
-            team:
-              players.find((p) => p.id === guesserId)?.team ??
-              (activeTeam === 'a' || activeTeam === 'b' ? activeTeam : null),
-          },
-        ])
-      : []
-
-  const individualPins =
-    submissionMarkers.length > 0
-      ? submissionMarkers
-      : markers?.length > 0
-        ? markers.filter((m) => !m.averageUsed)
-        : fallbackSinglePin
-
-  const averagePins =
-    averageMarkers.length > 0
-      ? averageMarkers
-      : guessAverageUsed && guess != null && (activeTeam === 'a' || activeTeam === 'b')
-        ? [{ id: 'avg', team: activeTeam, value: guess }]
-        : markers
-            ?.filter((m) => m.averageUsed)
-            .map((m, i) => ({
-              id: m.guesserId ?? `avg-${i}`,
-              team: m.team ?? null,
-              value: m.value,
-            })) ?? []
-
-  const hasPins = individualPins.length > 0 || averagePins.length > 0
-
-  const pinLayer = (
-    <>
-      {individualPins.map((m, i) => (
-        <GuessMarker
-          key={m.guesserId ?? i}
-          value={m.value}
-          guesserId={m.guesserId}
-          color={m.color}
-          team={m.team}
-          animate={animateTarget}
-        />
-      ))}
-      {averagePins.map((m) => (
-        <AverageHairpinMarker
-          key={m.id}
-          value={m.value}
-          team={m.team}
-          animate={animateTarget}
-        />
-      ))}
-    </>
-  )
-
-  return (
-    <SpectrumAxis left={left} right={right}>
-      <div className="relative h-16">
-        <div className="absolute inset-x-0 bottom-0 top-4 overflow-hidden rounded-full bg-white shadow-inner ring-1 ring-inset ring-neutral-200">
-          {showTarget &&
-            (animateTarget ? (
-              <motion.div
-                className="absolute inset-0"
-                initial={{ opacity: 0, scaleX: 0.15 }}
-                animate={{ opacity: 1, scaleX: 1 }}
-                transition={{ delay: 0.45, duration: 0.55, ease: [0.22, 1, 0.36, 1] }}
-                style={{ transformOrigin: `${100 - (targetCenter ?? 50)}% center` }}
-              >
-                <TargetBands bands={bands} />
-              </motion.div>
-            ) : (
-              <TargetBands bands={bands} />
-            ))}
-        </div>
-
-        {hasPins &&
-          (animateTarget ? (
-            <motion.div
-              className="pointer-events-none absolute inset-x-0 bottom-0 top-0"
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              transition={{ duration: 0.35, ease: 'easeOut' }}
-            >
-              {pinLayer}
-            </motion.div>
-          ) : (
-            <div className="pointer-events-none absolute inset-x-0 bottom-0 top-0">{pinLayer}</div>
-          ))}
+function PinLane({ team, markers, mean, active, select }) {
+  const lane = useRef(null)
+  const [size, setSize] = useState({width:300, widths:[]})
+  useLayoutEffect(() => {
+    const el = lane.current
+    const labels = [...el.querySelectorAll('button')]
+    function measure() {
+      const width = el.clientWidth
+      const widths = labels.map(b => b.offsetWidth)
+      if (width) setSize(old => old.width === width && old.widths.join() === widths.join()
+        ? old : { width, widths })
+    }
+    measure()
+    const observer = new ResizeObserver(measure)
+    observer.observe(el)
+    labels.forEach(b => observer.observe(b))
+    return () => observer.disconnect()
+  }, [markers.length])
+  const { pins, height, meanRise } = layoutPins(markers, size.widths, size.width, mean)
+  return <div className="pin-lane" data-side={team} ref={lane} style={{height}}>
+    {markers.map((m,i) => {
+      const {left,rise,offset} = pins[i]
+      const selected = active === m.guesserId
+      return <div key={m.guesserId} style={{color:m.color}}>
+        <button type="button" dir="auto" aria-pressed={selected}
+          style={{left, '--distance': (rise+offset-22)+'px'}}
+          onClick={() => select(selected ? null : m.guesserId)}>
+          <bdi>{m.name || '—'}</bdi>
+        </button>
+        <SpectrumPin marker={m} rise={rise} selected={selected} muted={!!active}/>
       </div>
+    })}
+    {mean && <SpectrumPin marker={mean} rise={meanRise} mean/>}
+  </div>
+}
 
-      {hasPins && (
-        <div className="flex flex-wrap justify-center gap-x-4 gap-y-1">
-          {individualPins.map((m, i) => {
-            const c =
-              m.color ??
-              (m.team === 'a' || m.team === 'b'
-                ? getGuesserMarkerColor(m.team, 0)
-                : null)
-            const label = m.name?.trim() || '—'
-            return (
-              <span
-                key={m.guesserId ?? i}
-                className={`text-sm font-semibold ${c?.text ?? 'text-neutral-700'}`}
-              >
-                {label}
-              </span>
-            )
-          })}
-          {averagePins.map((m) => {
-            const c = averageMarkerColorForTeam(m.team)
-            return (
-              <span key={m.id} className={`text-sm font-semibold ${c.text}`}>
-                متوسط
-              </span>
-            )
-          })}
-        </div>
-      )}
-
-      {showTarget && <ScoreLegend />}
-    </SpectrumAxis>
-  )
+export default function SpectrumRevealBar({ left, right, submissionMarkers, averageMarkers, targetCenter }) {
+  const [active, select] = useState(null)
+  function lane(team) {
+    const markers = submissionMarkers.filter(m => m.team === team)
+    const mean = markers.length > 1 && averageMarkers.find(m => m.team === team)
+    return <PinLane team={team} markers={markers} mean={mean} active={active} select={select}/>
+  }
+  return <div className="pin-spectrum" dir="ltr">
+    <bdi>{left}</bdi>
+    <div className="pin-strip">
+      {lane('a')}
+      <div className="pin-bands"><TargetBands bands={bandStyles(targetCenter)}/></div>
+      {lane('b')}
+    </div>
+    <bdi>{right}</bdi>
+  </div>
 }

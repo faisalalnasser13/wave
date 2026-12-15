@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { TextInput } from './ui'
 import { DEFAULT_TARGET_SCORE } from '../lib/scoring'
 import { DEFAULT_TIMERS } from '../lib/timers'
 
@@ -117,72 +116,37 @@ export default function TimerSettings({ timers, targetScore, readOnly, onChange 
     commit(local)
   }
 
-  if (readOnly) {
-    const view = snapshotFromServer(timers, targetScore)
-    return (
-      <section className="rounded-xl border border-neutral-200 bg-white p-4">
-        <h2 className="mb-3 text-lg font-semibold text-neutral-800">إعدادات اللعبة</h2>
-        <ul className="grid grid-cols-2 gap-3 text-center text-sm">
-          <li className="rounded-lg bg-neutral-50 py-3">
-            <p className="text-neutral-500">التلميح (ث)</p>
-            <p className="text-lg font-bold">{view.timers.clueSec}</p>
-          </li>
-          <li className="rounded-lg bg-neutral-50 py-3">
-            <p className="text-neutral-500">التخمين والرهان (ث)</p>
-            <p className="text-lg font-bold">{view.timers.guessSec}</p>
-          </li>
-          <li className="col-span-2 rounded-lg bg-violet-50 py-3">
-            <p className="text-neutral-500">نقاط الفوز</p>
-            <p className="text-lg font-bold text-violet-800">{view.targetScore}</p>
-          </li>
-        </ul>
-      </section>
-    )
-  }
+  const view = readOnly ? snapshotFromServer(timers, targetScore) : local
+  const fields = [
+    { key: 'clueSec', label: 'التلميح (ث)', value: view.timers.clueSec, min: 10, max: 300 },
+    { key: 'guessSec', label: 'التخمين (ث)', value: view.timers.guessSec, min: 10, max: 300 },
+    { key: 'targetScore', label: 'نقاط الفوز', value: view.targetScore, min: 3, max: 50 },
+  ]
 
   return (
-    <section className="flex flex-col gap-3 rounded-xl border border-neutral-200 bg-white p-4">
-      <h2 className="text-lg font-semibold text-neutral-800">إعدادات اللعبة</h2>
-      <div className="grid grid-cols-2 gap-3">
-        <label className="flex flex-col gap-1">
-          <span className="text-sm text-neutral-600">التلميح (ث)</span>
-          <TextInput
-            type="number"
-            min={10}
-            max={300}
-            inputMode="numeric"
-            value={local.timers.clueSec}
-            onChange={(e) => updateTimer('clueSec', e.target.value)}
-            onBlur={handleBlur}
-          />
-        </label>
-        <label className="flex flex-col gap-1">
-          <span className="text-sm text-neutral-600">التخمين والرهان (ث)</span>
-          <TextInput
-            type="number"
-            min={10}
-            max={300}
-            inputMode="numeric"
-            value={local.timers.guessSec}
-            onChange={(e) => updateTimer('guessSec', e.target.value)}
-            onBlur={handleBlur}
-          />
-        </label>
-        <label className="col-span-2 flex flex-col gap-1">
-          <span className="text-sm text-neutral-600">نقاط الفوز</span>
-          <TextInput
-            type="number"
-            min={3}
-            max={50}
-            inputMode="numeric"
-            value={local.targetScore}
-            onChange={(e) =>
-              markDirty((prev) => ({ ...prev, targetScore: e.target.value }))
-            }
-            onBlur={handleBlur}
-          />
-        </label>
-      </div>
+    <section className="lobby-settings">
+      <h2>إعدادات اللعبة</h2>
+      {readOnly ? (
+        <ul className="lobby-fields">
+          {fields.map(field => <li key={field.key}>{field.label}<strong>{field.value}</strong></li>)}
+        </ul>
+      ) : (
+        <div className="lobby-fields">
+          {fields.map(({ key, label, value, min, max }) => (
+            <label key={key}>
+              {label}
+              <input type="number" inputMode="numeric" min={min} max={max} value={value}
+                onBlur={handleBlur}
+                onChange={event => {
+                  const next = event.target.value
+                  if (key === 'targetScore') markDirty(prev => ({ ...prev, targetScore: next }))
+                  else updateTimer(key, next)
+                }}
+              />
+            </label>
+          ))}
+        </div>
+      )}
     </section>
   )
 }

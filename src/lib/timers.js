@@ -5,14 +5,36 @@ export const DEFAULT_TIMERS = {
 
 /** Grace period after a phase starts before the countdown begins (network + UI sync). */
 export const PHASE_START_BUFFER_MS = 2000
+export const ROUND_END_BUFFER_MS = 1000
 
-/** guessSec covers both guessing and betting phases. */
+export function phaseRemainingMs(endsAt, readyAt, now = Date.now()) {
+  if (endsAt == null) return 0
+  return Math.max(0, endsAt - Math.max(now, readyAt ?? now))
+}
+
+// Derive the pulse from the countdown so it stays in sync after a suspended tab resumes.
+export function countdownWarning(phase, remainingMs, started) {
+  if (!started || (phase !== 'clue' && phase !== 'guessing') ||
+      remainingMs <= 0 || remainingMs > 11000) return null
+
+  const elapsed = (11000 - remainingMs) / 1000
+  // Ramp from 0.5 to 2 pulses per second, then hold that rate for the final five.
+  const ramp = Math.min(6, elapsed)
+  const cycles = 0.5 * ramp + ramp ** 2 / 8 + 2 * (elapsed - ramp)
+  const wave = Math.sin(Math.PI * cycles) ** 2
+  const intensity = 0.14 + 0.86 * (ramp / 6) ** 2
+  return {
+    screen: intensity * (0.12 + 0.88 * wave),
+    clockSolid: wave >= 0.7 - 0.3 * intensity,
+  }
+}
+
 export function normalizeTimers(raw) {
   const source = raw ?? {}
   return {
     clueSec: clampTimer(source.clueSec, DEFAULT_TIMERS.clueSec),
     guessSec: clampTimer(
-      source.guessSec ?? source.betSec ?? DEFAULT_TIMERS.guessSec,
+      source.guessSec,
       DEFAULT_TIMERS.guessSec,
     ),
   }

@@ -1,76 +1,12 @@
 import { scoreBand } from './lib/scoring.js'
 
-/** Player-facing name for lightning / duel rounds */
-export const DUEL_ROUND_LABEL = 'مبارزة'
-
-/** Shown below the duel banner — how the round works */
-export const DUEL_RULE_HINT = 'كل قائد يعطي تلميحاً'
-
-/** Shown below the spectrum during duel clue/guess phases */
-export const DUEL_SCORING_HINT = 'الأقرب داخل الهدف يحصل على نقاط التصويبة — والآخر صفر'
-
-/** Banner suffix when duel round decides the whole game */
-export const DUEL_DECIDER_LABEL = 'جولة فاصلة'
-
-/** Shown below the spectrum on a decider duel */
-export const DUEL_DECIDER_SCORING_HINT = 'الأقرب داخل الهدف يفوز باللعبة'
-
-/** Points when the opposing captain fails to submit a duel clue before time runs out. */
-export const LIGHTNING_CLUE_TIMEOUT_POINTS = 1
-
 export function isLightningRound(round) {
   return round?.roundType === 'lightning'
 }
 
-export function isLightningDeciderRound(round) {
-  return isLightningRound(round) && round?.isDecider === true
-}
-
-/**
- * Band scoring: closer team gets scoreBand(guess); loser gets 0.
- * Both outside target → 0–0. Equal distance → first lock wins band points.
- */
-export function lightningTeamScores(guessA, guessB, targetCenter, lockedAtA, lockedAtB) {
-  const valA = Number(guessA ?? 50)
-  const valB = Number(guessB ?? 50)
-  const target = Number(targetCenter)
-  const distA = Math.abs(valA - target)
-  const distB = Math.abs(valB - target)
-  const bandA = scoreBand(valA, target)
-  const bandB = scoreBand(valB, target)
-
-  if (bandA === 0 && bandB === 0) {
-    return { a: 0, b: 0, winner: null, tieBreak: false, exactGuessMatch: valA === valB }
-  }
-
-  if (distA < distB) {
-    return { a: bandA, b: 0, winner: 'a', tieBreak: false, exactGuessMatch: false }
-  }
-  if (distB < distA) {
-    return { a: 0, b: bandB, winner: 'b', tieBreak: false, exactGuessMatch: false }
-  }
-
-  const tA = Number(lockedAtA)
-  const tB = Number(lockedAtB)
-  const exactGuessMatch = valA === valB
-  if (Number.isFinite(tA) && Number.isFinite(tB) && tA !== tB) {
-    const band = bandA
-    if (tA < tB) {
-      return { a: band, b: 0, winner: 'a', tieBreak: true, exactGuessMatch }
-    }
-    return { a: 0, b: band, winner: 'b', tieBreak: true, exactGuessMatch }
-  }
-
-  return { a: 0, b: 0, winner: null, tieBreak: false, exactGuessMatch }
-}
-
-/** Reveal copy when equal distance — first lock wins. */
-export function duelTieBreakMessage(winnerTeam, teamDisplayName, exactGuessMatch) {
-  if (!winnerTeam || !teamDisplayName) return null
-  if (exactGuessMatch) {
-    return `نفس التخمين بالضبط — فاز ${teamDisplayName} لأنه أكّد أولاً`
-  }
-  return `نفس المسافة من الهدف — فاز ${teamDisplayName} لأنه أكّد أولاً`
+// Both teams earn their own band points regardless of distance or submission order.
+export function lightningTeamScores(guessA, guessB, targetCenter) {
+  return { a: scoreBand(guessA, targetCenter), b: scoreBand(guessB, targetCenter) }
 }
 
 export function lightningCluesReady(round) {
@@ -92,12 +28,30 @@ export function lightningCaptainTeam(round, uid) {
   return null
 }
 
+export function canJoinGuessing(round, team, now = Date.now()) {
+  if (!isLightningRound(round) || round.phase !== 'guessing' || !['a','b'].includes(team)) return false
+  if (round.phaseEndsAt != null && now >= round.phaseEndsAt) return false
+  if (lightningBothTeamsLocked(round) || !round.clueFinished?.[team]) return false
+  return !lightningTeamLocked(round, team) || round.teamGuesses[team].noGuess === true
+}
+
+// Once guessing starts, the round owns the roster. Older rounds only have dials.
+export function isRoundGuesser(round, uid, team) {
+  if (!round?.captains || !['a','b'].includes(team) || round.captains[team] === uid) return false
+  if (round.guessers) return round.guessers[uid]?.team === team
+  if (round.phase === 'guessing') return round.dials?.[uid] != null
+  return true
+}
+
 export function lightningEligibleGuessers(players, round) {
-  if (!round?.captains) return []
-  return players.filter((p) => {
-    if (!p.team || (p.team !== 'a' && p.team !== 'b')) return false
-    return p.id !== round.captains[p.team]
-  })
+  const eligible = players.filter(p => isRoundGuesser(round, p.id, p.team))
+  // A confirmed choice survives a disconnect even after presence cleanup.
+  for (const [id, p] of Object.entries(round?.guessers ?? {})) {
+    if (round.teamGuessSubmissions?.[p.team]?.[id] != null && !eligible.some(m => m.id === id)) {
+      eligible.push({ ...p, id })
+    }
+  }
+  return eligible
 }
 
 export function lightningTeamLocked(round, team) {

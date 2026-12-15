@@ -1,19 +1,31 @@
-import { useEffect, useRef } from 'react'
-import { reconcileRoom, registerPlayerPresence, touchPlayerPresence } from '../lib/game'
+import { useEffect } from 'react'
+import { onValue, ref } from 'firebase/database'
+import { db } from '../firebase'
+import { validPair } from '../lib/teamNames'
+import { PRESENCE_GRACE_MS, ensureTeamNames, reconcileRoom, registerPlayerPresence, touchPlayerPresence } from '../lib/game'
 
 /** Graceful presence: survive brief mobile background disconnects. */
 export function useRoomPresence(code, userId, room) {
-  const reconcileTimer = useRef(null)
-  const lastPlayerKey = useRef('')
+  const joined = Boolean(room?.players?.[userId])
+  const needsPair = room?.players?.[userId]?.isHost && !validPair(room.teamNames)
 
   useEffect(() => {
-    if (!code || !userId || !room?.players?.[userId]) return undefined
-    registerPlayerPresence(code, userId)
-    return undefined
-  }, [code, userId, room?.players?.[userId]])
+    if (!code || !needsPair) return
+    const repair = () => ensureTeamNames(code, userId).catch(() => {})
+    repair()
+    const retry = setInterval(repair, 5000)
+    return () => clearInterval(retry)
+  }, [code, userId, needsPair])
 
   useEffect(() => {
-    if (!code || !userId || !room?.players?.[userId]) return undefined
+    if (!code || !userId || !joined) return undefined
+    return onValue(ref(db, '.info/connected'), snap => {
+      if (snap.val()) registerPlayerPresence(code, userId)
+    })
+  }, [code, userId, joined])
+
+  useEffect(() => {
+    if (!code || !userId || !joined) return undefined
 
     function onVisible() {
       if (document.visibilityState === 'visible') {
@@ -27,10 +39,10 @@ export function useRoomPresence(code, userId, room) {
       document.removeEventListener('visibilitychange', onVisible)
       window.removeEventListener('focus', onVisible)
     }
-  }, [code, userId, room?.players?.[userId]])
+  }, [code, userId, joined])
 
   useEffect(() => {
-    if (!code || !userId || !room?.players?.[userId]) return undefined
+    if (!code || !userId || !joined) return undefined
     if (document.visibilityState !== 'visible') return undefined
 
     touchPlayerPresence(code, userId)
@@ -41,20 +53,19 @@ export function useRoomPresence(code, userId, room) {
     }, 45_000)
 
     return () => clearInterval(id)
-  }, [code, userId, room?.players?.[userId]])
+  }, [code, userId, joined])
 
+  const roster = Object.entries(room?.players ?? {}).map(([id,p]) =>
+    [id,p.team,p.isHost,p.connected === false ? p.lastSeen : 'online'].join(':')).sort().join(',')
+  const expires = Math.min(...Object.values(room?.players ?? {})
+    .filter(p => p.connected === false && p.lastSeen != null)
+    .map(p => p.lastSeen + PRESENCE_GRACE_MS))
   useEffect(() => {
-    if (!code || !room?.players) return undefined
-
-    const key = Object.keys(room.players).sort().join(',')
-    if (key === lastPlayerKey.current) return undefined
-    lastPlayerKey.current = key
-
-    clearTimeout(reconcileTimer.current)
-    reconcileTimer.current = setTimeout(() => {
-      reconcileRoom(code).catch(() => {})
-    }, 400)
-
-    return () => clearTimeout(reconcileTimer.current)
-  }, [code, room?.players])
+    if (!joined || !code || !roster) return
+    const reconcile = () => reconcileRoom(code).catch(() => {})
+    const timer = setTimeout(reconcile, 400)
+    const cleanup = Number.isFinite(expires) && expires > Date.now()
+      ? setTimeout(reconcile, expires - Date.now() + 100) : null
+    return () => { clearTimeout(timer); clearTimeout(cleanup) }
+  }, [joined, code, roster, expires])
 }

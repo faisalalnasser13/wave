@@ -26,7 +26,7 @@ export function DiscreteSegmentStrip({ className = 'h-4', showNumbers = false, o
           className={`flex min-w-0 flex-1 items-center justify-center ${palette[points]}`}
         >
           {showNumbers && (
-            <span className="text-[11px] font-bold leading-none text-white drop-shadow-[0_1px_1px_rgba(0,0,0,0.45)]">
+            <span className="text-[11px] font-extrabold leading-none text-slate-950">
               {points}
             </span>
           )}

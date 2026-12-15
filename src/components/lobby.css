@@ -1,0 +1,100 @@
+.wave-lobby {
+  --lobby-paper: var(--wave-paper);
+  background: var(--lobby-paper);
+  color: var(--wave-ink);
+  font: 600 15px/1.55 Cairo, sans-serif;
+  text-align: center;
+}
+.lobby-shell {
+  width: min(100%, 520px);
+  min-height: 100dvh;
+  margin-inline: auto;
+  padding: max(14px,env(safe-area-inset-top)) clamp(12px,4vw,22px) 0;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.wave-lobby header, .wave-lobby h1, .lobby-teams h3, .wave-lobby li, .shuffle-teams {
+  display:flex;align-items:center;gap:6px;
+}
+.wave-lobby header, .lobby-teams h3 { justify-content:space-between }
+.wave-lobby h1 { font-weight:900;font-size:24px }
+.wave-lobby header > span, .lobby-code span, .lobby-controls p, .lobby-waiting h3 {
+  color:var(--wave-dim);font-size:13px;
+}
+.lobby-code {
+  background:white;border:1px solid var(--wave-line);border-radius:18px;
+  padding:9px 12px 12px;box-shadow:0 3px 10px #34224b08;
+}
+.lobby-code strong { display:block;font:800 32px/1.2 system-ui;letter-spacing:.14em;padding-inline-start:.14em }
+.room-invite summary {
+  display:flex;align-items:center;justify-content:center;gap:7px;width:fit-content;
+  margin:4px auto 0;min-height:44px;padding:0 14px;color:var(--wave-primary);
+  background:#f5efff;border-radius:12px;list-style:none;cursor:pointer;
+}
+.room-invite summary::-webkit-details-marker { display:none }
+.room-invite summary span { color:inherit;font-size:14px;font-weight:800 }
+.room-invite:not([open]) .invite-hide,.room-invite[open] .invite-show { display:none }
+.room-invite .invite-qr { display:block;max-width:100%;height:auto;margin:6px auto 0 }
+.room-invite p { color:var(--wave-dim);font-size:13px }
+.wave-lobby h2 { font-size:16px;font-weight:800 }
+.lobby-teams { display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px }
+.lobby-teams section {
+  --team:#1559ab;
+  position:relative;display:flex;flex-direction:column;min-height:166px;
+  border-radius:18px;padding:12px;border:1px solid color-mix(in srgb,var(--team) 24%,white);
+  background:white;transition:background .2s,box-shadow .2s;
+}
+.lobby-teams [data-team=b] { --team:#b13339 }
+.lobby-teams .selected-team {
+  background:color-mix(in srgb,var(--team) 5%,white);
+  border-color:var(--team);box-shadow:inset 0 0 0 1px var(--team);
+}
+.lobby-teams h3 {
+  font-size:17px;font-weight:800;color:var(--team);padding-bottom:10px;
+  border-bottom:1px solid color-mix(in srgb,var(--team) 14%,white);
+}
+.lobby-teams h3 > span:last-child { font:700 13px system-ui }
+.lobby-teams ul { padding-block:6px;text-align:start }
+.wave-lobby li { min-height:36px;font-size:14px }
+.wave-lobby li bdi { min-width:0;overflow-wrap:anywhere }
+.wave-lobby li small { color:var(--team,var(--wave-dim));font-size:11px;white-space:nowrap }
+.wave-lobby li svg { color:#9a6410;flex:none;margin-inline-start:auto }
+.lobby-teams p { color:#746a83;font-size:12px;margin:auto;padding-block:10px }
+.lobby-teams button {
+  margin-top:auto;font-weight:800;color:var(--team);border-radius:10px;font-size:13px;
+  padding:6px 0;background:color-mix(in srgb,var(--team) 8%,white);
+}
+.lobby-teams button::after { content:'';position:absolute;inset:0;border-radius:18px }
+.lobby-teams button:focus-visible::after { outline:3px solid var(--team);outline-offset:3px }
+.wave-lobby button:enabled { cursor:pointer }
+.lobby-teams section:has(button:enabled:hover) { border-color:var(--team) }
+.lobby-waiting ul { margin-top:5px;display:flex;justify-content:center;flex-wrap:wrap;gap:6px }
+.lobby-waiting li { border-radius:10px;padding:4px 10px;background:#f1edf8;min-height:32px;max-width:100% }
+.lobby-controls { margin-top:auto;display:flex;flex-direction:column;gap:12px;padding-top:5px }
+.lobby-controls > p { padding-bottom:max(18px,env(safe-area-inset-bottom)) }
+.shuffle-teams { font-weight:700;color:var(--wave-primary);min-height:44px;justify-content:center }
+.lobby-controls button:disabled { opacity:.52 }
+.lobby-settings { padding:12px;border:1px solid var(--wave-line);border-radius:18px;background:white }
+.lobby-settings h2 { margin-bottom:9px }
+.lobby-fields { display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px }
+.lobby-fields label,.lobby-fields li { display:flex;flex-direction:column;gap:5px;color:var(--wave-dim);font-size:13px }
+.lobby-fields input,.lobby-fields strong {
+  width:100%;min-width:0;min-height:44px;padding:6px 2px;text-align:center;
+  color:var(--wave-ink);font-size:18px;font-weight:800;font-variant-numeric:tabular-nums;
+}
+.lobby-fields input { background:var(--lobby-paper);border:1px solid #d8cfe7;border-radius:11px }
+.lobby-fields input:focus { outline:2px solid var(--wave-primary) }
+.lobby-start {
+  position:sticky;bottom:0;background:var(--lobby-paper);padding:4px 0 max(16px,env(safe-area-inset-bottom));
+}
+.lobby-start p { margin-bottom:9px }
+.lobby-start button {
+  background:var(--wave-primary);color:white;width:100%;min-height:56px;border-radius:16px;font-size:18px;
+  font-weight:800;box-shadow:0 3px 10px #7035bb1a;
+}
+@media(max-width:360px) {
+  .lobby-teams section { padding:10px 8px }
+  .lobby-fields label,.lobby-fields li { font-size:12px }
+  .lobby-teams h3,.lobby-teams li { gap:4px }
+}

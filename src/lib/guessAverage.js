@@ -1,5 +1,5 @@
 import { clampSpectrumValue } from './spectrumValue'
-import { assignGuesserMarkerColors, getTeamAverageColor } from './teamColors'
+import { guesserColors, getGuesserMarkerColor } from './teamColors'
 
 /** When 2+ guessers are eligible, confirmations are averaged instead of first-click wins. */
 export function usesAverageGuessing(eligibleCount) {
@@ -30,11 +30,7 @@ export function liveAverageMarker(submissions) {
 
 export const AVERAGE_MARKER_LABEL = 'متوسط'
 
-export function averageMarkerColorForTeam(team) {
-  return getTeamAverageColor(team)
-}
-
-/** Pins for guessers who confirmed — used through betting and reveal. */
+/** Pins for guessers who confirmed — shown at reveal. */
 export function submissionMarkersFromMap(submissions, players) {
   if (!submissions || typeof submissions !== 'object') return []
   return Object.entries(submissions)
@@ -50,47 +46,16 @@ export function submissionMarkersFromMap(submissions, players) {
     })
 }
 
-export function activeTeamSubmissionMarkers(players, round) {
-  if (!round) return []
-
-  const eligible = players.filter(
-    (p) => p.team === round.activeTeam && p.id !== round.captainId,
-  )
-  const eligibleIds = new Set(eligible.map((p) => p.id))
-
-  let markers = []
-  const subs = round.guessSubmissions
-  if (subs && Object.keys(subs).length > 0) {
-    markers = submissionMarkersFromMap(subs, players).filter((m) =>
-      eligibleIds.has(m.guesserId),
-    )
-  } else if (
-    !round.guessAverageUsed &&
-    round.guesserId &&
-    round.guess != null &&
-    eligibleIds.has(round.guesserId)
-  ) {
-    const player = players.find((p) => p.id === round.guesserId)
-    markers = [
-      {
-        value: round.guess,
-        guesserId: round.guesserId,
-        name: player?.name ?? '—',
-        team: player?.team ?? round.activeTeam,
-      },
-    ]
-  }
-
-  return assignGuesserMarkerColors(markers)
-}
-
 export function lightningSubmissionMarkers(players, round) {
   const out = []
+  if (round.guessers) {
+    players = Object.entries(round.guessers).map(([id,p]) => ({...p,id}))
+  }
   for (const team of ['a', 'b']) {
     const subs = round.teamGuessSubmissions?.[team]
     if (subs && Object.keys(subs).length > 0) {
       const teamPlayers = players.filter((p) => p.team === team)
-      out.push(...submissionMarkersFromMap(subs, teamPlayers))
+      out.push(...submissionMarkersFromMap(subs, teamPlayers).map(m => ({ ...m, team })))
       continue
     }
     const g = round.teamGuesses?.[team]
@@ -104,12 +69,15 @@ export function lightningSubmissionMarkers(players, round) {
       })
     }
   }
-  return assignGuesserMarkerColors(out)
+  const colors = guesserColors(players.filter(p => round.captains?.[p.team] !== p.id))
+  return out.map(m => ({ ...m, color: colors.get(m.guesserId) ?? getGuesserMarkerColor(m.team) }))
 }
 
 export function lightningAverageMarkerValues(round) {
   return ['a', 'b']
-    .filter((team) => round.teamGuesses?.[team]?.averageUsed)
+    .filter(team => round.teamGuesses?.[team]?.averageUsed &&
+      round.teamGuesses[team].value != null &&
+      submissionValues(round.teamGuessSubmissions?.[team]).length >= 2)
     .map((team) => ({
       id: `avg-${team}`,
       team,

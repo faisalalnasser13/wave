@@ -1,5 +1,13 @@
 @import "tailwindcss";
 
+:root {
+  --wave-primary: #7035bb;
+  --wave-paper: #faf9fd;
+  --wave-ink: #2b2340;
+  --wave-dim: #625974;
+  --wave-line: #e6e1f0;
+}
+
 body {
   font-family: "Cairo", sans-serif;
   margin: 0;

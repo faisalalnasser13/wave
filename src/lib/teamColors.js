@@ -3,15 +3,8 @@
  * Guesser pins cycle within each team; averages use a single team color.
  */
 
-const BLUE_GUESSER_PINS = [
-  { pin: 'bg-sky-400', border: 'border-sky-400', text: 'text-sky-500' },
-  { pin: 'bg-slate-600', border: 'border-slate-600', text: 'text-slate-600' },
-]
-
-const RED_GUESSER_PINS = [
-  { pin: 'bg-orange-500', border: 'border-orange-500', text: 'text-orange-600' },
-  { pin: 'bg-amber-500', border: 'border-amber-500', text: 'text-amber-600' },
-]
+const BLUE_GUESSER_PINS = ['#007996', '#1463d6', '#5845c5', '#12776d', '#374bb2', '#595785']
+const RED_GUESSER_PINS = ['#bd3c0a', '#c52246', '#aa267b', '#a85108', '#92315c', '#b12e24']
 
 export const TEAM_COLORS = {
   a: {
@@ -25,11 +18,7 @@ export const TEAM_COLORS = {
     nameText: 'text-blue-900',
     teamLabel: 'text-blue-600',
     guesserPins: BLUE_GUESSER_PINS,
-    average: {
-      pin: 'bg-blue-900',
-      border: 'border-blue-900',
-      text: 'text-blue-900',
-    },
+    average: '#103e91',
   },
   b: {
     side: 'red',
@@ -41,19 +30,11 @@ export const TEAM_COLORS = {
     nameText: 'text-red-900',
     teamLabel: 'text-red-600',
     guesserPins: RED_GUESSER_PINS,
-    average: {
-      pin: 'bg-red-800',
-      border: 'border-red-800',
-      text: 'text-red-800',
-    },
+    average: '#9e1522',
   },
 }
 
-const LOCKED = {
-  pin: 'bg-neutral-500',
-  border: 'border-neutral-500',
-  text: 'text-neutral-600',
-}
+const LOCKED = '#625974'
 
 export function getTeamColors(team) {
   if (team === 'a' || team === 'b') return TEAM_COLORS[team]
@@ -72,24 +53,15 @@ export function getTeamAverageColor(team) {
   return getTeamColors(team)?.average ?? LOCKED
 }
 
-/** Assign cycling guesser colors to markers that have guesserId + team. */
-export function assignGuesserMarkerColors(markers) {
-  if (!markers?.length) return markers ?? []
-
-  const byTeam = { a: [], b: [] }
-  for (const m of markers) {
-    if (m.team === 'a' || m.team === 'b') byTeam[m.team].push(m)
-  }
-
+// Use the entire eligible roster, even if only some players confirm.
+export function guesserColors(players) {
+  const colors = new Map()
   for (const team of ['a', 'b']) {
-    byTeam[team]
-      .sort((x, y) => (x.guesserId ?? '').localeCompare(y.guesserId ?? ''))
-      .forEach((m, index) => {
-        m.color = getGuesserMarkerColor(team, index)
-      })
+    players.filter(p => p.team === team)
+      .sort((a,b) => (a.joinOrder ?? 0) - (b.joinOrder ?? 0) || a.id.localeCompare(b.id))
+      .forEach((p,i) => colors.set(p.id, getGuesserMarkerColor(team,i)))
   }
-
-  return markers
+  return colors
 }
 
 export function playerRowClasses(team) {
@@ -111,27 +83,14 @@ export function playerTeamLabelClasses(team) {
 }
 
 /** Dial markers with stable per-team color index (sorted by player id). */
-export function buildGuesserDialMarkers(eligible, { valueFor, canDragFor }) {
-  const sortedByTeam = { a: [], b: [] }
-  for (const p of eligible) {
-    if (p.team === 'a' || p.team === 'b') sortedByTeam[p.team].push(p)
-  }
-  for (const team of ['a', 'b']) {
-    sortedByTeam[team].sort((x, y) => x.id.localeCompare(y.id))
-  }
-
-  return eligible.map((p) => {
-    const team = p.team === 'a' || p.team === 'b' ? p.team : null
-    const teamList = team ? sortedByTeam[team] : []
-    const guesserIndex = teamList.findIndex((x) => x.id === p.id)
-    return {
-      id: p.id,
-      name: p.name,
-      team,
-      guesserIndex: guesserIndex >= 0 ? guesserIndex : 0,
-      value: valueFor(p),
-      canDrag: canDragFor(p),
-      color: team ? getGuesserMarkerColor(team, guesserIndex) : undefined,
-    }
-  })
+export function buildGuesserDialMarkers(eligible, { valueFor, canDragFor, roster }) {
+  const colors = guesserColors(roster ? Object.entries(roster).map(([id,p]) => ({...p,id})) : eligible)
+  return eligible.map(p => ({
+    id: p.id,
+    name: p.name,
+    team: p.team,
+    value: valueFor(p),
+    canDrag: canDragFor(p),
+    color: colors.get(p.id),
+  }))
 }
