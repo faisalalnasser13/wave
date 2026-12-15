@@ -127,6 +127,16 @@
 }
 .opponent-labels bdi { overflow:hidden;text-overflow:ellipsis }
 .dial-strip { --strip-height:26px;position:relative;user-select:none }
+.skip-vote { display:grid;justify-items:center;gap:4px;margin-top:12px }
+.skip-vote button {
+  display:flex;align-items:center;justify-content:center;gap:9px;min-height:44px;
+  padding:8px 13px;border-radius:14px;background:#f1eafa;color:var(--wave-primary);
+  font-size:14px;font-weight:800;cursor:pointer;
+}
+.skip-vote button[data-requested=true] { background:var(--wave-primary);color:white }
+.skip-vote button:disabled { cursor:default }
+.skip-vote bdi,.skip-vote time { font:700 13px system-ui;font-variant-numeric:tabular-nums }
+.skip-vote time { border-right:1px solid currentColor;padding-right:9px }
 .arena .ready { color:#067454 }
 .arena-hint { color:var(--dim);font-size:14px;padding:18px 4px }
 .arena-foot {

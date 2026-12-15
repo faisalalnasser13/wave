@@ -193,6 +193,7 @@ export default function Game() {
       {inCluePhase && (
         <LightningCluePhase
           key={roundKey}
+          code={code}
           round={round}
           spectrum={spectrum}
           room={room}

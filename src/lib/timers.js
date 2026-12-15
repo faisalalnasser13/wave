@@ -7,6 +7,11 @@ export const DEFAULT_TIMERS = {
 export const PHASE_START_BUFFER_MS = 2000
 export const ROUND_END_BUFFER_MS = 1000
 
+export function skipDeadline(round) {
+  if (round.phase !== 'clue' || round.phaseReadyAt == null || round.phaseEndsAt == null) return null
+  return Math.min(round.phaseReadyAt + 10000, round.phaseEndsAt)
+}
+
 export function phaseRemainingMs(endsAt, readyAt, now = Date.now()) {
   if (endsAt == null) return 0
   return Math.max(0, endsAt - Math.max(now, readyAt ?? now))

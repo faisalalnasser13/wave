@@ -6,7 +6,7 @@ import {
   normalizeTargetScore,
   DEFAULT_TARGET_SCORE,
 } from './scoring'
-import { DEFAULT_TIMERS, normalizeTimers, phaseTimerFields, ROUND_END_BUFFER_MS } from './timers'
+import { DEFAULT_TIMERS, normalizeTimers, phaseTimerFields, ROUND_END_BUFFER_MS, skipDeadline } from './timers'
 import { getTeamNames, randomTeamNames, validPair } from './teamNames'
 import {
   canJoinGuessing,
@@ -139,14 +139,16 @@ export function getRoundSpectrum(round) {
   }
 }
 
-function pickSpectrum(usedSpectrums = {}) {
+function pickSpectrum(usedSpectrums = {}, previous) {
   let pool = usedSpectrums ?? {}
-  let used = new Set(Object.keys(pool).map(Number))
-  let available = SPECTRUMS.map((_, index) => index).filter((i) => !used.has(i))
+  const candidates = SPECTRUMS.map((_, index) => index).filter(index => {
+    const pair = SPECTRUMS[index]
+    return !previous || pair.left !== previous.left || pair.right !== previous.right
+  })
+  let available = candidates.filter(index => !pool[index])
   if (available.length === 0) {
     pool = {}
-    used = new Set()
-    available = SPECTRUMS.map((_, index) => index)
+    available = candidates
   }
   const pick = available[Math.floor(Math.random() * available.length)]
   const spectrum = SPECTRUMS[pick]
@@ -197,18 +199,45 @@ export async function continueFromCaptains(code, uid, roundId) {
 }
 
 function dealClues(room, round) {
-  const { index, spectrum, usedSpectrums } = pickSpectrum(room.usedSpectrums)
+  const replacing = round.phase === 'clue'
+  const { index, spectrum, usedSpectrums } = pickSpectrum(room.usedSpectrums, replacing ? getRoundSpectrum(round) : null)
   return {
     ...room, usedSpectrums,
     round: {
       ...round, phase: 'clue',
+      // New identity invalidates old drafts, votes, submissions and delayed timers.
+      id: replacing ? crypto.randomUUID() : round.id,
+      skipVoter: null,
       left: spectrum.left, right: spectrum.right, spectrumIndex: index,
-      targetCenter: Math.floor(Math.random() * 101),
+      targetCenter: replacing ? round.targetCenter : Math.floor(Math.random() * 101),
       clues: { a: '', b: '' },
       clueFinished: { a: false, b: false },
       ...phaseTimerFields(normalizeTimers(room.timers).clueSec),
     },
   }
+}
+
+// A single pending vote is enough. The other captain's vote deals the new
+// words in the same transaction, so two simultaneous taps cannot skip twice.
+export async function voteToSkip(code, uid, roundId) {
+  if (!connected) throw new Error('انقطع الاتصال، حاول مجدداً')
+  const result = await runTransaction(roomRef(code), room => {
+    const round = room?.round
+    if (room?.status !== 'playing' || !acceptsInput(round, 'clue', roundId) ||
+        lightningCluesReady(round)) return
+    const now = Date.now()
+    const deadline = skipDeadline(round)
+    if (!deadline || now < round.phaseReadyAt || now >= deadline) return
+    const side = lightningCaptainTeam(round, uid)
+    if (!side || room.players?.[uid]?.team !== side || round.skipVoter === uid) return
+    const other = side === 'a' ? 'b' : 'a'
+    if (round.skipVoter && round.skipVoter === round.captains[other] &&
+        room.players?.[round.skipVoter]?.team === other) {
+      return dealClues(room, round)
+    }
+    return { ...room, round: { ...round, skipVoter: uid } }
+  }, { applyLocally: false })
+  return result.committed
 }
 
 // One host action commits the exact next matchup and starts its buffered timer.
@@ -480,7 +509,7 @@ async function startGuessing(code, expired, roundId) {
       else if (!eligible.some(p => p.team === team)) teamGuesses[team] = { noGuess: true }
     }
     const guessers = Object.fromEntries(eligible.map(({id, team, name}) => [id, {team, name:name ?? '—'}]))
-    const next = { ...round, phase: 'guessing', teamGuesses, guessers, dials: initialDials(eligible, round),
+    const next = { ...round, phase: 'guessing', skipVoter: null, teamGuesses, guessers, dials: initialDials(eligible, round),
       ...phaseTimerFields(normalizeTimers(room.timers).guessSec) }
     if (lightningBothTeamsLocked(next)) return closeRound(room, next)
     return { ...room, round: next }
@@ -727,6 +756,7 @@ export async function reconcileRoom(code) {
         if (next.players[round.captains?.[team]]?.team === team || round.clueFinished?.[team]) continue
         if (!players.some(p => p.team === team)) continue
         const captain = nextCaptainId(players, team, next.lastCaptain?.[team])
+        if (round.skipVoter === round.captains?.[team]) delete round.skipVoter
         round.captains = { ...round.captains, [team]: captain }
         next.lastCaptain = { ...next.lastCaptain, [team]: captain }
         changed = true
